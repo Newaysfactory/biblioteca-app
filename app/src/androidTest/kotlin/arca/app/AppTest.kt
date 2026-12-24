@@ -39,6 +39,17 @@ class AppTest {
         schermo.onAllNodesWithText(testo, substring = true).fetchSemanticsNodes().isNotEmpty()
     }
 
+    /** Se la prova fallisce salva la schermata e i testi presenti: il registro da solo non basta a capire. */
+    private fun documentando(prova: () -> Unit) = try {
+        prova()
+    } catch (e: Throwable) {
+        fotografa("errore")
+        InstrumentationRegistry.getArguments().getString("additionalTestOutputDir")?.let {
+            File(it, "errore.txt").writeText(schermo.onAllNodes(isRoot()).printToString(60))
+        }
+        throw e
+    }
+
     @Test fun elencoRicercaEScansione() {
         val dati = File(contesto.filesDir, "dati").apply { mkdirs() }
         File(dati, "libri.csv").writeText(Csv.libri(listOf(
@@ -54,7 +65,7 @@ class AppTest {
         Chiave(contesto).salva("chiave-finta")
         assertEquals("chiave-finta", Chiave(contesto).leggi())
 
-        ActivityScenario.launch(MainActivity::class.java).use {
+        ActivityScenario.launch(MainActivity::class.java).use { documentando {
             aspetta("1503 libri")
             aspetta("Versione ")
             // Con la chiave finta la sincronizzazione non può riuscire, ma l'elenco resta consultabile.
@@ -65,6 +76,7 @@ class AppTest {
             aspetta("1 trovati su 1503")
             schermo.onNodeWithText("X").performClick()
             aspetta("Il gattopardo")
+            fotografa("1_dopo_la_ricerca")
             schermo.onNodeWithText("1984").performClick()
             aspetta("Studio, seconda fila, terzo ripiano")
             schermo.onNodeWithText("Chiudi").performClick()
@@ -135,7 +147,7 @@ class AppTest {
             aspetta("1 modifiche da inviare")
             aspetta("1503 libri")
             assertEquals("9788817106108", Servizi.di(contesto).biblioteca.libri.first { it.id == "L2" }.isbn)
-        }
+        } }
     }
 
     @Test fun fotoConDodiciCodici() {
