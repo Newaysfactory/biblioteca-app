@@ -66,7 +66,7 @@ fun SchermataScansione(m: Modello) {
                 else -> Button({ chiedi.launch(Manifest.permission.CAMERA) }) { Text("Consenti la fotocamera") }
             }
         }
-        m.problema?.let { Text(it, Modifier.padding(horizontal = 16.dp), color = MaterialTheme.colorScheme.error) }
+        m.problemaFoto?.let { Text(it, Modifier.padding(horizontal = 16.dp), color = MaterialTheme.colorScheme.error) }
         Text("Più libri insieme: mettili con il retro in vista e fai una foto.", Modifier.padding(16.dp, 8.dp),
             style = MaterialTheme.typography.bodySmall)
         Row(Modifier.padding(horizontal = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -104,7 +104,7 @@ private fun Fotocamera(m: Modello, pronta: ((() -> Unit)?) -> Unit) {
             controllo.takePicture(ImageCapture.OutputFileOptions.Builder(file).build(), esecutore,
                 object : ImageCapture.OnImageSavedCallback {
                     override fun onImageSaved(r: ImageCapture.OutputFileResults) = m.leggiFoto(Uri.fromFile(file))
-                    override fun onError(e: ImageCaptureException) { m.problema = "Foto non riuscita: ${e.message}" }
+                    override fun onError(e: ImageCaptureException) { m.problemaFoto = "Foto non riuscita: ${e.message}" }
                 })
         }
         onDispose {
@@ -201,10 +201,6 @@ private fun SchedaBozza(m: Modello, b: Bozza) {
             if (presente != null) {
                 Text("Ce l'hai già: «${presente.titolo}», posizione ${presente.posizione}", fontWeight = FontWeight.Bold)
             }
-            Campo("Titolo", b.titolo) { v -> m.modifica(b.isbn) { it.copy(titolo = v) } }
-            Campo("Autore", b.autore) { v -> m.modifica(b.isbn) { it.copy(autore = v) } }
-            Campo("Editore", b.editore) { v -> m.modifica(b.isbn) { it.copy(editore = v) } }
-            Campo("Categoria", b.categoria) { v -> m.modifica(b.isbn) { it.copy(categoria = v) } }
             if (simili.isNotEmpty()) {
                 Text("È uno di questi, già in catalogo senza ISBN?", fontWeight = FontWeight.Bold)
                 simili.forEach { l ->
@@ -214,6 +210,10 @@ private fun SchedaBozza(m: Modello, b: Bozza) {
                     }
                 }
             }
+            Campo("Titolo", b.titolo) { v -> m.modifica(b.isbn) { it.copy(titolo = v) } }
+            Campo("Autore", b.autore) { v -> m.modifica(b.isbn) { it.copy(autore = v) } }
+            Campo("Editore", b.editore) { v -> m.modifica(b.isbn) { it.copy(editore = v) } }
+            Campo("Categoria", b.categoria) { v -> m.modifica(b.isbn) { it.copy(categoria = v) } }
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 TextButton({ m.scarta(b.isbn) }) { Text("Scarta") }
                 Spacer(Modifier.weight(1f))
@@ -263,7 +263,7 @@ private fun SceltaPosizione(m: Modello) {
 private fun Menu(etichetta: String, voci: List<Pair<String, String>>, scegli: (String) -> Unit) {
     var aperto by remember { mutableStateOf(false) }
     Box {
-        OutlinedButton({ aperto = true }) { Text(etichetta) }
+        OutlinedButton({ aperto = true }) { Text("$etichetta ▾") }
         DropdownMenu(aperto, { aperto = false }) {
             voci.forEach { (valore, testo) ->
                 DropdownMenuItem({ Text(testo) }, { aperto = false; scegli(valore) })

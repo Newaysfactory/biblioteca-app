@@ -39,6 +39,7 @@ class Modello(app: Application) : AndroidViewModel(app) {
     var sincronizzo by mutableStateOf(false)
         private set
     var problema by mutableStateOf<String?>(null)
+    var problemaFoto by mutableStateOf<String?>(null)
     var bozze by mutableStateOf(leggiBozze())
         private set
     var posizione by mutableStateOf(memoria.getString("posizione", SENZA_POSTO)!!)
@@ -199,12 +200,13 @@ class Modello(app: Application) : AndroidViewModel(app) {
 
     fun leggiFoto(uri: Uri) {
         leggoFoto = true
+        problemaFoto = null
         viewModelScope.launch {
             try {
                 foto = withContext(Dispatchers.Default) { LettoreFoto.leggi(getApplication(), uri) }
                 schermata = Schermata.FOTO
             } catch (e: Exception) {
-                problema = "Foto non leggibile: ${e.message}"
+                problemaFoto = "Foto non leggibile: ${e.message}"
             }
             leggoFoto = false
         }
