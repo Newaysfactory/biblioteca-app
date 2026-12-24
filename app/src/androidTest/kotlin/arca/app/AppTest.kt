@@ -59,10 +59,12 @@ class AppTest {
             aspetta("Versione ")
             // Con la chiave finta la sincronizzazione non può riuscire, ma l'elenco resta consultabile.
             schermo.waitUntil(60_000) { schermo.onAllNodesWithText("Aggiorna").fetchSemanticsNodes().isNotEmpty() }
+            aspetta("Il gattopardo")
             fotografa("1_elenco")
             schermo.onNodeWithText("Cerca titolo", substring = true).performTextInput("oceano")
             aspetta("1 trovati su 1503")
             schermo.onNodeWithText("X").performClick()
+            aspetta("Il gattopardo")
             schermo.onNodeWithText("1984").performClick()
             aspetta("Studio, seconda fila, terzo ripiano")
             schermo.onNodeWithText("Chiudi").performClick()
@@ -98,7 +100,11 @@ class AppTest {
                 schermo.onNodeWithText("Cerca titolo", substring = true).performTextInput("gattopardo")
                 aspetta("1 trovati su 1503")
             }
-            println("TEMPI ritorno=$ritorno ms ricerca=$ricerca ms")
+            val libri = Servizi.di(contesto).biblioteca.libri
+            val indice = measureTimeMillis { arca.core.Indice(libri) }
+            InstrumentationRegistry.getArguments().getString("additionalTestOutputDir")?.let {
+                File(it, "tempi.txt").writeText("ritorno $ritorno ms, ricerca $ricerca ms, indice $indice ms")
+            }
             assertTrue("Ritorno all'elenco lento: $ritorno ms", ritorno < 5000)
             assertTrue("Ricerca lenta: $ricerca ms", ricerca < 5000)
             schermo.onNodeWithText("X").performClick()

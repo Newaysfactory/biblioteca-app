@@ -44,12 +44,23 @@ fun haRipiani(luogo: String) = luogo.isNotEmpty() && luogo != SENZA_POSTO && !lu
 
 fun pulisci(s: String) = s.split(Regex("[\\s\\u00A0\\u2000-\\u200A\\u202F\\u3000]+")).filter { it.isNotEmpty() }.joinToString(" ")
 
-private val accenti = Regex("\\p{M}+")
-private val punteggiatura = Regex("[^\\p{L}\\p{N}]+")
-
-/** Minuscole, senza accenti né punteggiatura: per ricerche e confronti. */
-fun semplifica(s: String): String =
-    Normalizer.normalize(s.lowercase(), Normalizer.Form.NFD).replace(accenti, "").replace(punteggiatura, " ").trim()
+/** Minuscole, senza accenti né punteggiatura: per ricerche e confronti. Senza Regex, lente su Android. */
+fun semplifica(s: String): String = buildString(s.length) {
+    var spazio = false
+    Normalizer.normalize(s.lowercase(), Normalizer.Form.NFD).codePoints().forEach { c ->
+        when (Character.getType(c).toByte()) {
+            Character.NON_SPACING_MARK, Character.COMBINING_SPACING_MARK, Character.ENCLOSING_MARK -> {}
+            Character.UPPERCASE_LETTER, Character.LOWERCASE_LETTER, Character.TITLECASE_LETTER,
+            Character.MODIFIER_LETTER, Character.OTHER_LETTER,
+            Character.DECIMAL_DIGIT_NUMBER, Character.LETTER_NUMBER, Character.OTHER_NUMBER -> {
+                if (spazio && isNotEmpty()) append(' ')
+                spazio = false
+                appendCodePoint(c)
+            }
+            else -> spazio = true
+        }
+    }
+}
 
 private val articoli = setOf("il", "lo", "la", "i", "gli", "le", "l", "un", "uno", "una", "the", "a", "di", "e")
 
