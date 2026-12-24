@@ -54,4 +54,6 @@ jobs:
         if: always()
         with:
           name: schermate
-          path: app/build/outputs/connected_android_test_additional_output/
+          path: |
+            app/build/outputs/connected_android_test_additional_output/
+            app/build/outputs/androidTest-results/

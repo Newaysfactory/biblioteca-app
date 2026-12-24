@@ -55,14 +55,15 @@ fun SchermataScansione(m: Modello) {
     Column(Modifier.fillMaxSize()) {
         Text("Inquadra il codice a barre sul retro del libro", Modifier.padding(16.dp),
             style = MaterialTheme.typography.titleMedium)
-        var scatta by remember { mutableStateOf<(() -> Unit)?>(null) }
+        var scatta by remember { mutableStateOf<(() -> Unit)?>(null) } // null finché la fotocamera non è pronta
+        var scatto by remember { mutableStateOf(false) }
         Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
             when {
                 m.leggoFoto -> Column(horizontalAlignment = Alignment.CenterHorizontally) {
                     CircularProgressIndicator()
                     Text("Cerco i codici nella foto...", Modifier.padding(16.dp))
                 }
-                permesso -> Fotocamera(m) { scatta = it }
+                permesso -> Fotocamera(m, { scatto = false }) { scatta = it }
                 else -> Button({ chiedi.launch(Manifest.permission.CAMERA) }) { Text("Consenti la fotocamera") }
             }
         }
@@ -70,7 +71,10 @@ fun SchermataScansione(m: Modello) {
         Text("Più libri insieme: mettili con il retro in vista e fai una foto.", Modifier.padding(16.dp, 8.dp),
             style = MaterialTheme.typography.bodySmall)
         Row(Modifier.padding(horizontal = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Button({ scatta?.invoke() }, Modifier.weight(1f), enabled = permesso && !m.leggoFoto) { Text("Foto di più libri") }
+            Button({ scatto = true; scatta?.invoke() }, Modifier.weight(1f),
+                enabled = scatta != null && !scatto && !m.leggoFoto) {
+                Text(if (scatto) "Tieni fermo..." else "Foto di più libri")
+            }
             OutlinedButton({ galleria.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) },
                 enabled = !m.leggoFoto) { Text("Galleria") }
         }
@@ -83,7 +87,7 @@ fun SchermataScansione(m: Modello) {
 }
 
 @Composable
-private fun Fotocamera(m: Modello, pronta: ((() -> Unit)?) -> Unit) {
+private fun Fotocamera(m: Modello, scattata: () -> Unit, pronta: ((() -> Unit)?) -> Unit) {
     val contesto = LocalContext.current
     val ciclo = LocalLifecycleOwner.current
     val esecutore = remember { ContextCompat.getMainExecutor(contesto) }
@@ -98,16 +102,25 @@ private fun Fotocamera(m: Modello, pronta: ((() -> Unit)?) -> Unit) {
         }
     }
     DisposableEffect(ciclo) {
-        controllo.bindToLifecycle(ciclo)
-        pronta {
+        var chiusa = false
+        fun scatta() {
             val file = File(contesto.cacheDir, "foto.jpg")
             controllo.takePicture(ImageCapture.OutputFileOptions.Builder(file).build(), esecutore,
                 object : ImageCapture.OnImageSavedCallback {
-                    override fun onImageSaved(r: ImageCapture.OutputFileResults) = m.leggiFoto(Uri.fromFile(file))
-                    override fun onError(e: ImageCaptureException) { m.problemaFoto = "Foto non riuscita: ${e.message}" }
+                    override fun onImageSaved(r: ImageCapture.OutputFileResults) {
+                        scattata()
+                        if (!chiusa) m.leggiFoto(Uri.fromFile(file))
+                    }
+                    override fun onError(e: ImageCaptureException) {
+                        scattata()
+                        if (!chiusa) m.problemaFoto = "Foto non riuscita: ${e.message}"
+                    }
                 })
         }
+        controllo.bindToLifecycle(ciclo)
+        controllo.initializationFuture.addListener({ if (!chiusa) pronta(::scatta) }, esecutore)
         onDispose {
+            chiusa = true
             pronta(null)
             controllo.clearImageAnalysisAnalyzer()
             controllo.unbind()

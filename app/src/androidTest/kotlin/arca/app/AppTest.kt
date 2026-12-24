@@ -64,11 +64,15 @@ class AppTest {
             schermo.onNodeWithText("Scansiona libri").performClick()
             aspetta("Foto di più libri")
             // Scatto vero con la fotocamera dell'emulatore, che non inquadra libri.
-            schermo.waitUntil(60_000) {
-                android.os.SystemClock.sleep(3000)
-                schermo.onNodeWithText("Foto di più libri").performClick()
-                android.os.SystemClock.sleep(3000)
-                schermo.onAllNodesWithText("Codici letti: 0").fetchSemanticsNodes().isNotEmpty()
+            val bottone = hasText("Foto di più libri") and isEnabled()
+            schermo.waitUntil(30_000) { schermo.onAllNodes(bottone).fetchSemanticsNodes().isNotEmpty() }
+            schermo.onNode(bottone).performClick()
+            try {
+                schermo.waitUntil(60_000) {
+                    schermo.onAllNodesWithText("Codici letti: 0").fetchSemanticsNodes().isNotEmpty()
+                }
+            } finally {
+                fotografa("2_dopo_lo_scatto")
             }
             fotografa("2_foto")
             schermo.onNodeWithText("Rifai").performClick()
