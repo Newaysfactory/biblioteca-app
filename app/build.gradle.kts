@@ -7,15 +7,14 @@ val versione = providers.gradleProperty("versione").orElse("0.0.1").get()
 
 android {
     namespace = "arca.app"
-    compileSdk = 37
+    compileSdk { version = release(37) { minorApiLevel = 2 } }
     defaultConfig {
         applicationId = "it.newaysfactory.biblioteca"
         minSdk = 28
         targetSdk = 36
         versionName = versione
         versionCode = versione.split(".").map(String::toInt).let { (a, b, c) -> a * 10_000 + b * 100 + c }
-        // Solo i telefoni veri: dimezza l'APK.
-        ndk { abiFilters += listOf("arm64-v8a", "armeabi-v7a") }
+        testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
     signingConfigs {
         create("rilascio") {
@@ -28,7 +27,9 @@ android {
         }
     }
     buildTypes {
+        debug { ndk { abiFilters += listOf("arm64-v8a", "x86_64") } } // x86_64: emulatore
         release {
+            ndk { abiFilters += listOf("arm64-v8a", "armeabi-v7a") } // solo i telefoni veri
             isMinifyEnabled = false
             if (System.getenv("FIRMA_FILE") != null) signingConfig = signingConfigs.getByName("rilascio")
         }
@@ -57,4 +58,9 @@ dependencies {
     implementation("androidx.camera:camera-view:1.7.0")
     implementation("com.google.mlkit:barcode-scanning:17.3.0")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.11.0")
+    androidTestImplementation(platform("androidx.compose:compose-bom:2026.12.00"))
+    androidTestImplementation("androidx.compose.ui:ui-test-junit4")
+    debugImplementation("androidx.compose.ui:ui-test-manifest")
+    androidTestImplementation("androidx.test:runner:1.7.0")
+    androidTestImplementation("androidx.test.ext:junit:1.3.0")
 }

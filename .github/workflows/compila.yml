@@ -31,3 +31,27 @@ jobs:
           "$(ls -d "$ANDROID_HOME"/build-tools/* | tail -1)/apksigner" verify --print-certs app/build/outputs/apk/release/app-release.apk
           mv app/build/outputs/apk/release/app-release.apk "biblioteca-$GITHUB_REF_NAME.apk"
           gh release create "$GITHUB_REF_NAME" "biblioteca-$GITHUB_REF_NAME.apk" --title "Biblioteca $GITHUB_REF_NAME" --generate-notes
+  emulatore:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: 21
+          cache: gradle
+      - name: Accelerazione hardware
+        run: sudo chmod 666 /dev/kvm
+      - uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          arch: x86_64
+          profile: pixel_6
+          disable-animations: true
+          script: ./gradlew :app:connectedDebugAndroidTest --console=plain
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: schermate
+          path: app/build/outputs/connected_android_test_additional_output/
