@@ -52,7 +52,8 @@ class AppTest {
 
         ActivityScenario.launch(MainActivity::class.java).use {
             aspetta("3 libri")
-            aspetta("non è valida") // GitHub rifiuta la chiave finta, ma l'elenco resta consultabile
+            // Con la chiave finta la sincronizzazione non può riuscire, ma l'elenco resta consultabile.
+            schermo.waitUntil(60_000) { schermo.onAllNodesWithText("Aggiorna").fetchSemanticsNodes().isNotEmpty() }
             fotografa("1_elenco")
             schermo.onNodeWithText("Cerca titolo", substring = true).performTextInput("oceano")
             aspetta("1 trovati su 3")
