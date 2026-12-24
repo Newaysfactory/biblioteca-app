@@ -4,6 +4,7 @@ import android.Manifest
 import android.content.pm.PackageManager
 import android.net.Uri
 import android.util.Size
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
@@ -52,53 +53,70 @@ fun SchermataScansione(m: Modello) {
     var aMano by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) { if (!permesso) chiedi.launch(Manifest.permission.CAMERA) }
 
+    var scatta by remember { mutableStateOf<(() -> Unit)?>(null) } // null finché la fotocamera non è pronta
+    var scatto by remember { mutableStateOf(false) }
+    fun cambiaModo(piu: Boolean) {
+        scatto = false
+        m.problemaFoto = null
+        m.piuLibri = piu
+    }
+    BackHandler(m.piuLibri) { cambiaModo(false) }
+
     Column(Modifier.fillMaxSize()) {
-        Text("Inquadra il codice a barre sul retro del libro", Modifier.padding(16.dp),
-            style = MaterialTheme.typography.titleMedium)
-        var scatta by remember { mutableStateOf<(() -> Unit)?>(null) } // null finché la fotocamera non è pronta
-        var scatto by remember { mutableStateOf(false) }
+        Text(if (m.piuLibri) "Foto di più libri" else "Inquadra il codice a barre sul retro del libro",
+            Modifier.padding(16.dp, 12.dp), style = MaterialTheme.typography.titleMedium)
+        if (m.piuLibri) Text("1. Metti i libri uno accanto all'altro, con i codici a barre in vista.\n" +
+            "2. Inquadrali tutti da vicino e tocca Scatta.\n" +
+            "3. Controlla quali codici sono stati letti e conferma i libri.",
+            Modifier.padding(start = 16.dp, end = 16.dp, bottom = 12.dp), style = MaterialTheme.typography.bodyMedium)
         Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
             when {
                 m.leggoFoto -> Column(horizontalAlignment = Alignment.CenterHorizontally) {
                     CircularProgressIndicator()
                     Text("Cerco i codici nella foto...", Modifier.padding(16.dp))
                 }
-                permesso -> Fotocamera(m, { scatto = false }) { scatta = it }
+                aMano -> {} // fotocamera spenta mentre si scrive
+                permesso -> key(m.piuLibri) { Fotocamera(m, m.piuLibri, { scatto = false }) { scatta = it } }
                 else -> Button({ chiedi.launch(Manifest.permission.CAMERA) }) { Text("Consenti la fotocamera") }
             }
         }
         m.problemaFoto?.let { Text(it, Modifier.padding(horizontal = 16.dp), color = MaterialTheme.colorScheme.error) }
-        Text("Più libri insieme: mettili con il retro in vista e fai una foto.", Modifier.padding(16.dp, 8.dp),
-            style = MaterialTheme.typography.bodySmall)
-        Row(Modifier.padding(horizontal = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Button({ scatto = true; scatta?.invoke() }, Modifier.weight(1f),
-                enabled = scatta != null && !scatto && !m.leggoFoto) {
-                Text(if (scatto) "Tieni fermo..." else "Foto di più libri")
+        Row(Modifier.padding(12.dp, 8.dp, 12.dp, 0.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            if (m.piuLibri) {
+                Button({ scatto = true; scatta?.invoke() }, Modifier.weight(1f),
+                    enabled = scatta != null && !scatto && !m.leggoFoto) {
+                    Text(if (scatto) "Tieni fermo..." else "Scatta")
+                }
+                OutlinedButton({ galleria.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) },
+                    enabled = !scatto && !m.leggoFoto) { Text("Galleria") }
+            } else {
+                OutlinedButton({ aMano = true }, Modifier.weight(1f)) { Text("Scrivi l'ISBN") }
+                OutlinedButton({ cambiaModo(true) }, Modifier.weight(1f)) { Text("Foto di più libri") }
             }
-            OutlinedButton({ galleria.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) },
-                enabled = !m.leggoFoto) { Text("Galleria") }
         }
         Row(Modifier.padding(horizontal = 12.dp)) {
-            TextButton({ aMano = true }, Modifier.weight(1f)) { Text("Scrivi l'ISBN") }
+            if (m.piuLibri) TextButton({ cambiaModo(false) }, enabled = !m.leggoFoto) { Text("Un libro alla volta") }
+            Spacer(Modifier.weight(1f))
             TextButton({ m.schermata = Schermata.ELENCO }) { Text("Chiudi") }
         }
     }
     if (aMano) IsbnAMano({ aMano = false }) { aMano = false; m.scansionati(listOf(it)) }
 }
 
+/** Legge un codice alla volta dal vivo oppure, con [foto], scatta soltanto: accende solo ciò che serve. */
 @Composable
-private fun Fotocamera(m: Modello, scattata: () -> Unit, pronta: ((() -> Unit)?) -> Unit) {
+private fun Fotocamera(m: Modello, foto: Boolean, scattata: () -> Unit, pronta: ((() -> Unit)?) -> Unit) {
     val contesto = LocalContext.current
     val ciclo = LocalLifecycleOwner.current
     val esecutore = remember { ContextCompat.getMainExecutor(contesto) }
     val lettore = remember { LettoreDalVivo { m.scansionati(listOf(it)) } }
     val controllo = remember {
         LifecycleCameraController(contesto).apply {
-            setEnabledUseCases(CameraController.IMAGE_ANALYSIS or CameraController.IMAGE_CAPTURE)
+            setEnabledUseCases(if (foto) CameraController.IMAGE_CAPTURE else CameraController.IMAGE_ANALYSIS)
             imageCaptureMode = ImageCapture.CAPTURE_MODE_MAXIMIZE_QUALITY
             imageAnalysisResolutionSelector = ResolutionSelector.Builder().setResolutionStrategy(
                 ResolutionStrategy(Size(1280, 720), ResolutionStrategy.FALLBACK_RULE_CLOSEST_HIGHER_THEN_LOWER)).build()
-            setImageAnalysisAnalyzer(esecutore, lettore)
+            if (!foto) setImageAnalysisAnalyzer(esecutore, lettore)
         }
     }
     DisposableEffect(ciclo) {
@@ -182,7 +200,7 @@ fun SchermataBozze(m: Modello) {
             verticalArrangement = Arrangement.spacedBy(12.dp)) {
             items(m.bozze, key = { it.isbn }) { SchedaBozza(m, it) }
         }
-        val sicure = remember(m.bozze, m.libri) { m.sicure() }
+        val sicure = remember(m.bozze, m.indice) { m.sicure() }
         if (sicure.size > 1) Button({ sicure.forEach(m::aggiungi) }, Modifier.fillMaxWidth().padding(horizontal = 12.dp)) {
             Text("Aggiungi i ${sicure.size} senza dubbi in ${m.posizione}")
         }
@@ -196,8 +214,8 @@ fun SchermataBozze(m: Modello) {
 @Composable
 private fun SchedaBozza(m: Modello, b: Bozza) {
     val presente = m.giaPresente(b)
-    val simili = remember(b.titolo, b.autore, m.libri) {
-        if (presente == null) simili(m.libri, b.titolo, b.autore) else emptyList()
+    val simili = remember(b.titolo, b.autore, m.indice) {
+        if (presente == null) m.indice.simili(b.titolo, b.autore) else emptyList()
     }
     Card(Modifier.fillMaxWidth()) {
         Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {

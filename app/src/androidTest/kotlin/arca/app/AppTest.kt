@@ -14,7 +14,9 @@ import arca.core.Csv
 import arca.core.Isbn
 import arca.core.Libro
 import java.io.File
+import kotlin.system.measureTimeMillis
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -42,7 +44,9 @@ class AppTest {
         File(dati, "libri.csv").writeText(Csv.libri(listOf(
             Libro("L1", "9788804668237", "1984", "Orwell George", "Mondadori", "M/3"),
             Libro("L2", "", "Oceano mare", "Baricco Alessandro", "Rizzoli", "NC"),
-            Libro("L3", "", "Il gattopardo", "Tomasi di Lampedusa Giuseppe", "Feltrinelli", "S2", "Arte"))))
+            Libro("L3", "", "Il gattopardo", "Tomasi di Lampedusa Giuseppe", "Feltrinelli", "S2", "Arte")) +
+            // Un catalogo grande come quello vero, per accorgersi dei rallentamenti.
+            (1..1500).map { Libro("P$it", "", "Zibaldone di pensieri, volume $it", "Autore di Prova", "Editore") }))
         File(dati, "posizioni.csv").writeText("sigla,descrizione,tipo\nM,Studio,luogo\nS,salone,luogo\n" +
             "NC,non collocato,luogo\n2,secondo ripiano,ripiano\n3,terzo ripiano,ripiano\n/,seconda fila,fila\n")
         strumenti.uiAutomation.grantRuntimePermission(contesto.packageName, android.Manifest.permission.CAMERA)
@@ -51,21 +55,23 @@ class AppTest {
         assertEquals("chiave-finta", Chiave(contesto).leggi())
 
         ActivityScenario.launch(MainActivity::class.java).use {
-            aspetta("3 libri")
+            aspetta("1503 libri")
+            aspetta("Versione ")
             // Con la chiave finta la sincronizzazione non può riuscire, ma l'elenco resta consultabile.
             schermo.waitUntil(60_000) { schermo.onAllNodesWithText("Aggiorna").fetchSemanticsNodes().isNotEmpty() }
             fotografa("1_elenco")
             schermo.onNodeWithText("Cerca titolo", substring = true).performTextInput("oceano")
-            aspetta("1 trovati su 3")
+            aspetta("1 trovati su 1503")
             schermo.onNodeWithText("X").performClick()
             schermo.onNodeWithText("1984").performClick()
             aspetta("Studio, seconda fila, terzo ripiano")
             schermo.onNodeWithText("Chiudi").performClick()
 
             schermo.onNodeWithText("Scansiona libri").performClick()
-            aspetta("Foto di più libri")
+            aspetta("Inquadra il codice")
+            schermo.onNodeWithText("Foto di più libri").performClick()
             // Scatto vero con la fotocamera dell'emulatore, che non inquadra libri.
-            val bottone = hasText("Foto di più libri") and isEnabled()
+            val bottone = hasText("Scatta") and isEnabled()
             schermo.waitUntil(30_000) { schermo.onAllNodes(bottone).fetchSemanticsNodes().isNotEmpty() }
             schermo.onNode(bottone).performClick()
             try {
@@ -77,9 +83,26 @@ class AppTest {
             }
             fotografa("2_foto")
             schermo.onNodeWithText("Rifai").performClick()
-            aspetta("Foto di più libri")
+            aspetta("Scatta")
+            Thread.sleep(8000)
+            fotografa("2_piu_libri")
+            schermo.onNodeWithText("Un libro alla volta").performClick()
+            aspetta("Inquadra il codice")
             Thread.sleep(8000)
             fotografa("2_scansione")
+            val ritorno = measureTimeMillis {
+                schermo.onNodeWithText("Chiudi").performClick()
+                aspetta("1503 libri")
+            }
+            val ricerca = measureTimeMillis {
+                schermo.onNodeWithText("Cerca titolo", substring = true).performTextInput("gattopardo")
+                aspetta("1 trovati su 1503")
+            }
+            println("TEMPI ritorno=$ritorno ms ricerca=$ricerca ms")
+            assertTrue("Ritorno all'elenco lento: $ritorno ms", ritorno < 5000)
+            assertTrue("Ricerca lenta: $ricerca ms", ricerca < 5000)
+            schermo.onNodeWithText("X").performClick()
+            schermo.onNodeWithText("Scansiona libri").performClick()
             schermo.onNodeWithText("Scrivi l'ISBN").performClick()
             schermo.onNode(hasSetTextAction()).performTextInput("88-04-66823-7")
             schermo.onNodeWithText("Cerca").performClick()
@@ -104,7 +127,7 @@ class AppTest {
             aspetta("Da confermare: 0")
             schermo.onNodeWithText("Elenco").performClick()
             aspetta("1 modifiche da inviare")
-            aspetta("3 libri")
+            aspetta("1503 libri")
             assertEquals("9788817106108", Servizi.di(contesto).biblioteca.libri.first { it.id == "L2" }.isbn)
         }
     }

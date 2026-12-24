@@ -10,7 +10,9 @@ import androidx.lifecycle.viewModelScope
 import arca.core.*
 import java.io.IOException
 import java.time.LocalDate
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
@@ -32,6 +34,10 @@ class Modello(app: Application) : AndroidViewModel(app) {
     var schermata by mutableStateOf(if (servizi.chiave.leggi() == null) Schermata.CHIAVE else Schermata.ELENCO)
     var libri by mutableStateOf(biblioteca.libri)
         private set
+    /** Segue [libri] con un attimo di ritardo: si prepara fuori dallo schermo. */
+    var indice by mutableStateOf(Indice(emptyList()))
+        private set
+    private var preparazione: Job? = null
     var posizioni by mutableStateOf(biblioteca.posizioni)
         private set
     var inAttesa by mutableStateOf(biblioteca.inAttesa)
@@ -52,7 +58,11 @@ class Modello(app: Application) : AndroidViewModel(app) {
     var scaricamento by mutableStateOf<Int?>(null)
         private set
 
+    /** Scansione: foto di più libri invece di un codice alla volta. */
+    var piuLibri by mutableStateOf(false)
+
     init {
+        preparaIndice()
         if (schermata != Schermata.CHIAVE) sincronizza()
         viewModelScope.launch {
             nuovaVersione = try {
@@ -85,9 +95,18 @@ class Modello(app: Application) : AndroidViewModel(app) {
     }
 
     private fun aggiorna() {
-        libri = biblioteca.libri
+        val nuovi = biblioteca.libri
+        if (nuovi != libri) {
+            libri = nuovi
+            preparaIndice()
+        }
         posizioni = biblioteca.posizioni
         inAttesa = biblioteca.inAttesa
+    }
+
+    private fun preparaIndice() {
+        preparazione?.cancel()
+        preparazione = viewModelScope.launch { indice = withContext(Dispatchers.Default) { Indice(libri) } }
     }
 
     // --- Chiave di accesso
@@ -169,7 +188,7 @@ class Modello(app: Application) : AndroidViewModel(app) {
     /** Quelle senza dubbi: titolo presente, ISBN nuovo, nessun libro simile già in catalogo. */
     fun sicure() = bozze.filter {
         it.titolo.isNotBlank() && it.stato != Stato.CERCO && giaPresente(it) == null &&
-            simili(libri, it.titolo, it.autore).isEmpty()
+            indice.simili(it.titolo, it.autore).isEmpty()
     }
 
     private fun registra(b: Bozza, op: Operazione) {
@@ -179,12 +198,18 @@ class Modello(app: Application) : AndroidViewModel(app) {
         servizi.inviaAppenaPossibile()
     }
 
+    // Una scrittura alla volta, fuori dallo schermo; non si interrompe se la schermata si chiude.
+    private val scrittura = CoroutineScope(Dispatchers.IO.limitedParallelism(1))
+
     private fun salvaBozze(nuove: List<Bozza>) {
         bozze = nuove
-        servizi.fileBozze.scrivi(JSONArray(nuove.map {
-            JSONObject().put("isbn", it.isbn).put("titolo", it.titolo).put("autore", it.autore)
-                .put("editore", it.editore).put("categoria", it.categoria).put("stato", it.stato.name)
-        }).toString())
+        scrittura.launch {
+            if (bozze !== nuove) return@launch // c'è già una versione più recente in arrivo
+            servizi.fileBozze.scrivi(JSONArray(nuove.map {
+                JSONObject().put("isbn", it.isbn).put("titolo", it.titolo).put("autore", it.autore)
+                    .put("editore", it.editore).put("categoria", it.categoria).put("stato", it.stato.name)
+            }).toString())
+        }
     }
 
     private fun leggiBozze(): List<Bozza> {
@@ -203,8 +228,11 @@ class Modello(app: Application) : AndroidViewModel(app) {
         problemaFoto = null
         viewModelScope.launch {
             try {
-                foto = withContext(Dispatchers.Default) { LettoreFoto.leggi(getApplication(), uri) }
-                schermata = Schermata.FOTO
+                val letta = withContext(Dispatchers.Default) { LettoreFoto.leggi(getApplication(), uri) }
+                if (schermata == Schermata.SCANSIONE) { // altrimenti nel frattempo è stata chiusa
+                    foto = letta
+                    schermata = Schermata.FOTO
+                }
             } catch (e: Exception) {
                 problemaFoto = "Foto non leggibile: ${e.message}"
             }

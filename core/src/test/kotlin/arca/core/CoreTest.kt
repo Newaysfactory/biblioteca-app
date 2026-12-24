@@ -60,16 +60,16 @@ class CoreTest {
             Libro("2", titolo = "La tregua", autore = "Levi Primo"),
             Libro("3", titolo = "Il teatro e il suo doppio", autore = "Artaud Antonin"),
             Libro("4", titolo = "Se questo è un uomo", autore = "Levi Primo", isbn = "9788806219352"))
-        assertEquals(listOf("1"), simili(l, "Se questo e un uomo: romanzo", "Levi Primo").map { it.id })
-        assertEquals(emptyList(), simili(l, "Il teatro e il suo doppio", "Rossi Mario").map { it.id })
-        assertEquals(listOf("3"), simili(l, "Il teatro e il suo doppio", "").map { it.id })
+        assertEquals(listOf("1"), Indice(l).simili("Se questo e un uomo: romanzo", "Levi Primo").map { it.id })
+        assertEquals(emptyList(), Indice(l).simili("Il teatro e il suo doppio", "Rossi Mario").map { it.id })
+        assertEquals(listOf("3"), Indice(l).simili("Il teatro e il suo doppio", "").map { it.id })
     }
 
     @Test fun ricerca() {
         val l = Csv.libri(python)
-        assertEquals(listOf("L0001"), cerca(l, "perche zeta").map { it.id })
-        assertEquals(listOf("L0001"), cerca(l, "m/3").map { it.id })
-        assertEquals(4, cerca(l, " ").size)
+        assertEquals(listOf("L0001"), Indice(l).cerca("perche zeta").map { it.id })
+        assertEquals(listOf("L0001"), Indice(l).cerca("m/3").map { it.id })
+        assertEquals(4, Indice(l).cerca(" ").size)
     }
 
     @Test fun versioni() {

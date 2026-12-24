@@ -71,6 +71,7 @@ fun SchermataChiave(m: Modello) {
             }
             if (m.libri.isNotEmpty()) TextButton({ m.schermata = Schermata.ELENCO }) { Text("Annulla") }
         }
+        Versione()
     }
 }
 
@@ -78,7 +79,7 @@ fun SchermataChiave(m: Modello) {
 fun SchermataElenco(m: Modello) {
     var testo by rememberSaveable { mutableStateOf("") }
     var aperto by remember { mutableStateOf<Libro?>(null) }
-    val trovati = remember(testo, m.libri) { cerca(m.libri, testo).sortedBy { semplifica(it.titolo) } }
+    val trovati = remember(testo, m.indice) { m.indice.cerca(testo) }
     Column(Modifier.fillMaxSize()) {
         m.nuovaVersione?.let { v ->
             Avviso(m.scaricamento?.let { "Scarico la versione ${v.nome}: $it%" } ?: "È disponibile la versione ${v.nome}",
@@ -113,9 +114,11 @@ fun SchermataElenco(m: Modello) {
                 HorizontalDivider()
             }
         }
-        Button({ m.schermata = Schermata.SCANSIONE }, Modifier.fillMaxWidth().padding(12.dp).height(56.dp)) {
+        Button({ m.piuLibri = false; m.schermata = Schermata.SCANSIONE },
+            Modifier.fillMaxWidth().padding(12.dp, 12.dp, 12.dp, 4.dp).height(56.dp)) {
             Text("Scansiona libri")
         }
+        Versione(Modifier.align(Alignment.CenterHorizontally).padding(bottom = 4.dp))
     }
     aperto?.let { l ->
         AlertDialog({ aperto = null }, confirmButton = { TextButton({ aperto = null }) { Text("Chiudi") } },
@@ -132,6 +135,10 @@ fun SchermataElenco(m: Modello) {
             })
     }
 }
+
+@Composable
+private fun Versione(dove: Modifier = Modifier) =
+    Text("Versione ${BuildConfig.VERSION_NAME}", dove, style = MaterialTheme.typography.bodySmall)
 
 @Composable
 private fun Dettaglio(nome: String, valore: String) {

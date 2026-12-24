@@ -44,43 +44,60 @@ fun haRipiani(luogo: String) = luogo.isNotEmpty() && luogo != SENZA_POSTO && !lu
 
 fun pulisci(s: String) = s.split(Regex("[\\s\\u00A0\\u2000-\\u200A\\u202F\\u3000]+")).filter { it.isNotEmpty() }.joinToString(" ")
 
+private val accenti = Regex("\\p{M}+")
+private val punteggiatura = Regex("[^\\p{L}\\p{N}]+")
+
 /** Minuscole, senza accenti né punteggiatura: per ricerche e confronti. */
 fun semplifica(s: String): String =
-    Normalizer.normalize(s.lowercase(), Normalizer.Form.NFD)
-        .replace(Regex("\\p{M}+"), "")
-        .replace(Regex("[^\\p{L}\\p{N}]+"), " ")
-        .trim()
-
-fun cerca(libri: List<Libro>, testo: String): List<Libro> {
-    val parole = semplifica(testo).split(" ").filter { it.isNotEmpty() }
-    val sigla = testo.trim()
-    if (parole.isEmpty() && sigla.isEmpty()) return libri
-    return libri.filter { l ->
-        l.posizione.equals(sigla, ignoreCase = true) || parole.isNotEmpty() &&
-            semplifica("${l.titolo} ${l.autore} ${l.editore} ${l.categoria} ${l.isbn}").let { t -> parole.all { it in t } }
-    }
-}
+    Normalizer.normalize(s.lowercase(), Normalizer.Form.NFD).replace(accenti, "").replace(punteggiatura, " ").trim()
 
 private val articoli = setOf("il", "lo", "la", "i", "gli", "le", "l", "un", "uno", "una", "the", "a", "di", "e")
 
-/** Libri senza ISBN che potrebbero essere quello appena scansionato, dal più simile. */
-fun simili(libri: List<Libro>, titolo: String, autore: String): List<Libro> {
-    fun parole(s: String) = semplifica(s).split(" ").filter { it.isNotEmpty() && it !in articoli }.toSet()
-    fun principale(s: String) = parole(s.split(":", " - ", ". ").first()).ifEmpty { parole(s) }
-    val t = principale(titolo)
-    val a = parole(autore).filter { it.length > 2 }.toSet()
-    if (t.isEmpty()) return emptyList()
-    return libri.filter { it.isbn.isEmpty() }.mapNotNull { l ->
-        val t2 = principale(l.titolo)
-        if (t2.isEmpty()) return@mapNotNull null
-        val somiglianza = t.intersect(t2).size.toDouble() / t.union(t2).size
-        val stessoAutore = a.intersect(parole(l.autore)).isNotEmpty()
-        val autoreIgnoto = a.isEmpty() || l.autore.isEmpty()
-        val punti = when {
-            stessoAutore && somiglianza >= 0.5 -> somiglianza + 1
-            autoreIgnoto && somiglianza >= 0.8 -> somiglianza
-            else -> return@mapNotNull null
-        }
-        l to punti
-    }.sortedByDescending { it.second }.take(3).map { it.first }
+private fun parole(s: String) = semplifica(s).split(" ").filter { it.isNotEmpty() && it !in articoli }.toSet()
+private fun principale(s: String) = parole(s.split(":", " - ", ". ").first()).ifEmpty { parole(s) }
+
+/**
+ * Catalogo in ordine di titolo, con i testi già semplificati: è il lavoro lento e si fa una volta sola
+ * per catalogo, così ricerche e confronti sono immediati.
+ */
+class Indice(libri: List<Libro>) {
+    private class Voce(val libro: Libro) {
+        val ordine = semplifica(libro.titolo)
+        val testo = semplifica(libro.run { "$titolo $autore $editore $categoria $isbn" })
+        val titolo = if (libro.isbn.isEmpty()) principale(libro.titolo) else emptySet()
+        val autore = if (libro.isbn.isEmpty()) parole(libro.autore) else emptySet()
+    }
+
+    private val voci = libri.map(::Voce).sortedBy { it.ordine }
+    val libri = voci.map { it.libro }
+
+    fun cerca(testo: String): List<Libro> {
+        val cercate = semplifica(testo).split(" ").filter { it.isNotEmpty() }
+        val sigla = testo.trim()
+        if (sigla.isEmpty()) return libri
+        return voci.filter { v ->
+            v.libro.posizione.equals(sigla, ignoreCase = true) ||
+                cercate.isNotEmpty() && cercate.all { it in v.testo }
+        }.map { it.libro }
+    }
+
+    /** Libri senza ISBN che potrebbero essere quello appena scansionato, dal più simile. */
+    fun simili(titolo: String, autore: String): List<Libro> {
+        val t = principale(titolo)
+        val a = parole(autore).filter { it.length > 2 }.toSet()
+        if (t.isEmpty()) return emptyList()
+        return voci.mapNotNull { v ->
+            val comuni = t.count { it in v.titolo }
+            if (comuni == 0) return@mapNotNull null
+            val somiglianza = comuni.toDouble() / (t.size + v.titolo.size - comuni)
+            val stessoAutore = a.any { it in v.autore }
+            val autoreIgnoto = a.isEmpty() || v.libro.autore.isEmpty()
+            val punti = when {
+                stessoAutore && somiglianza >= 0.5 -> somiglianza + 1
+                autoreIgnoto && somiglianza >= 0.8 -> somiglianza
+                else -> return@mapNotNull null
+            }
+            v.libro to punti
+        }.sortedByDescending { it.second }.take(3).map { it.first }
+    }
 }
