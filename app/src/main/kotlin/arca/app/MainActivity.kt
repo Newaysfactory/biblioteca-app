@@ -10,7 +10,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -80,11 +80,8 @@ fun SchermataChiave(m: Modello) {
 fun SchermataElenco(m: Modello) {
     var testo by rememberSaveable { mutableStateOf("") }
     var aperto by remember { mutableStateOf<Libro?>(null) }
-    val elenco = rememberLazyListState()
-    fun scrivi(nuovo: String) {
-        testo = nuovo
-        elenco.requestScrollToItem(0) // altrimenti resterebbe fermo sul libro che era in cima
-    }
+    // Nuovo a ogni ricerca, così parte dall'inizio: altrimenti resterebbe fermo sul libro che era in cima.
+    val elenco = rememberSaveable(testo, saver = LazyListState.Saver) { LazyListState() }
     val trovati = remember(testo, m.indice) { m.indice.cerca(testo) }
     Column(Modifier.fillMaxSize()) {
         m.nuovaVersione?.let { v ->
@@ -100,9 +97,9 @@ fun SchermataElenco(m: Modello) {
         if (m.bozze.isNotEmpty()) Avviso("${m.bozze.size} libri scansionati da confermare", "Apri") {
             m.schermata = Schermata.BOZZE
         }
-        OutlinedTextField(testo, ::scrivi, Modifier.fillMaxWidth().padding(12.dp, 8.dp), singleLine = true,
+        OutlinedTextField(testo, { testo = it }, Modifier.fillMaxWidth().padding(12.dp, 8.dp), singleLine = true,
             label = { Text("Cerca titolo, autore, editore o posizione") },
-            trailingIcon = { if (testo.isNotEmpty()) TextButton({ scrivi("") }) { Text("X") } })
+            trailingIcon = { if (testo.isNotEmpty()) TextButton({ testo = "" }) { Text("X") } })
         Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
             Text(if (testo.isBlank()) "${m.libri.size} libri" else "${trovati.size} trovati su ${m.libri.size}",
                 Modifier.weight(1f), style = MaterialTheme.typography.labelLarge)
