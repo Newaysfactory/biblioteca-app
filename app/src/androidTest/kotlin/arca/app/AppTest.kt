@@ -5,6 +5,7 @@ import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
 import android.net.Uri
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
 import androidx.test.core.app.ActivityScenario
@@ -77,7 +78,8 @@ class AppTest {
             schermo.onNodeWithText("X").performClick()
             aspetta("Il gattopardo")
             fotografa("1_dopo_la_ricerca")
-            schermo.onNodeWithText("1984").performClick()
+            // Non un tocco sulle coordinate: l'avviso di una nuova versione può arrivare ora e spostare l'elenco.
+            schermo.onNodeWithText("1984").performSemanticsAction(SemanticsActions.OnClick)
             aspetta("Studio, seconda fila, terzo ripiano")
             schermo.onNodeWithText("Chiudi").performClick()
 
