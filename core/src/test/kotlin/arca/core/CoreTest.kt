@@ -321,6 +321,12 @@ class CoreTest {
         for (s in listOf("", "m", "M1", "nc", "box22", "A/B", "1A", "a b")) assertNotNull(problemaSigla(s, p), s)
     }
 
+    @Test fun `sigle rinominate nella legenda`() {
+        val p = Csv.posizioni(LEGENDA + "Mi,Studio,luogo\nP,pranzo,luogo\nS,salone,luogo\nBOX22,scatola,luogo\n1,primo,ripiano\n/,seconda,fila\n")
+        for (s in listOf("Mi", "Mi/1", "P1", "S/", "BOX22")) assertTrue(esiste(s, p), s)
+        for (s in listOf("M", "M/1", "Pi", "Pi1", "ST", "BOX221", "")) assertFalse(esiste(s, p), s)
+    }
+
     @Test fun `ordini dell'elenco`() {
         val p = Csv.posizioni(LEGENDA + "M,Studio,luogo\nCA,alto,luogo\nC,corridoio,luogo\n1,primo,ripiano\n2,secondo,ripiano\n/,seconda,fila\n")
         val l = listOf(

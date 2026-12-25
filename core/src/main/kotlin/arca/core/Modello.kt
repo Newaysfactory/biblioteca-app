@@ -72,6 +72,9 @@ private fun codici(posizioni: List<Posizione>): Set<String> {
     }.map { it.lowercase() }.toSet()
 }
 
+/** false se il codice usa una sigla tolta o rinominata nella legenda. */
+fun esiste(codice: String, posizioni: List<Posizione>) = codice.lowercase() in codici(posizioni)
+
 /** Perché [sigla] non può diventare un nuovo luogo, oppure null se va bene. */
 fun problemaSigla(sigla: String, posizioni: List<Posizione>): String? {
     if (!Regex("\\p{L}[\\p{L}\\p{N}]*").matches(sigla)) return "Solo lettere e numeri, e comincia con una lettera"

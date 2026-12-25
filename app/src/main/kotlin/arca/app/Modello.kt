@@ -134,8 +134,20 @@ class Modello(app: Application) : AndroidViewModel(app) {
             libri = nuovi
             preparaIndice()
         }
-        posizioni = biblioteca.posizioni
+        if (posizioni != biblioteca.posizioni) {
+            posizioni = biblioteca.posizioni
+            scordaSigleVecchie()
+        }
         inAttesa = biblioteca.inAttesa
+    }
+
+    /** Una sigla rinominata nella legenda non deve tornare in catalogo da una scelta fatta prima. */
+    private fun scordaSigleVecchie() {
+        if (posizioni.isEmpty()) return
+        if (!esiste(posizione, posizioni)) scegliPosizione(SENZA_POSTO)
+        if (filtro != null && posizioni.none { it.sigla == filtro }) filtra(null)
+        if (bozze.any { b -> b.posizione?.let { !esiste(it, posizioni) } == true })
+            salvaBozze(bozze.map { b -> if (b.posizione?.let { esiste(it, posizioni) } == false) b.copy(posizione = null) else b })
     }
 
     private fun preparaIndice() {
@@ -370,6 +382,8 @@ class Modello(app: Application) : AndroidViewModel(app) {
 
     // Una scrittura alla volta, fuori dallo schermo; non si interrompe se la schermata si chiude.
     private val scrittura = CoroutineScope(Dispatchers.IO.limitedParallelism(1))
+
+    init { scordaSigleVecchie() } // qui e non sopra: usa anche le proprietà dichiarate dopo
 
     private fun salvaBozze(nuove: List<Bozza>) {
         bozze = nuove

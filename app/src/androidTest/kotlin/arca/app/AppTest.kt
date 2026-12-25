@@ -73,6 +73,8 @@ class AppTest {
             "NC,non collocato,luogo\n2,secondo ripiano,ripiano\n3,terzo ripiano,ripiano\n/,seconda fila,fila\n")
         strumenti.uiAutomation.grantRuntimePermission(contesto.packageName, android.Manifest.permission.CAMERA)
 
+        // Sigla che nella legenda non c'è più: si riparte da NC.
+        contesto.getSharedPreferences("preferenze", 0).edit().putString("posizione", "ST").commit()
         Chiave(contesto).salva("chiave-finta")
         assertEquals("chiave-finta", Chiave(contesto).leggi())
 
