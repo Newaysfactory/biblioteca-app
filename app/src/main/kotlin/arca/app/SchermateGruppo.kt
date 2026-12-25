@@ -51,7 +51,7 @@ fun SchermataGruppo(m: Modello) {
                         Column {
                             val sotto = listOf(b.autore, b.editore).filter { it.isNotBlank() }.joinToString(" · ")
                             if (sotto.isNotEmpty()) Text(sotto)
-                            Text(descrivi(b, esito, m.posizione), fontWeight = FontWeight.Bold,
+                            Text(if (m.pronto) descrivi(b, esito, m.posizione) else "Un momento...", fontWeight = FontWeight.Bold,
                                 color = if (esito is Esito.Pronto || esito is Esito.InCorso) MaterialTheme.colorScheme.primary
                                     else MaterialTheme.colorScheme.error)
                         }
@@ -66,7 +66,7 @@ fun SchermataGruppo(m: Modello) {
         val stessa = pronte.all { it.posizione == null }
         Button(m::salvaGruppo, Modifier.fillMaxWidth().padding(12.dp, 8.dp, 12.dp, 0.dp).height(56.dp),
             enabled = pronte.isNotEmpty()) {
-            Text("Salva " + (if (pronte.size == 1) "1 libro" else "${pronte.size} libri") +
+            if (!m.pronto) Text("Un momento...") else Text("Salva " + (if (pronte.size == 1) "1 libro" else "${pronte.size} libri") +
                 if (stessa && pronte.isNotEmpty() && m.posizione != SENZA_POSTO) " in ${m.posizione}" else "")
         }
         Row(Modifier.padding(12.dp, 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -151,7 +151,7 @@ fun SchermataLibro(m: Modello) {
                 Campo("Editore", b.editore) { v -> m.modifica(b.id) { it.copy(editore = v) } }
                 Campo("Categoria", b.categoria) { v -> m.modifica(b.id) { it.copy(categoria = v) } }
             }
-            SceltaPosizione(m, "Posizione", b.posizione, true) { p -> m.modifica(b.id) { it.copy(posizione = p) } }
+            SceltaPosizione(m, "Posizione", b.posizione, true, Modifier) { p -> m.modifica(b.id) { it.copy(posizione = p) } }
             TextButton({ m.togli(setOf(b.id)) }) { Text("Togli dal gruppo") }
         }
         Button({ m.schermata = Schermata.GRUPPO }, Modifier.fillMaxWidth().padding(12.dp).height(52.dp)) {
@@ -178,7 +178,8 @@ private fun Campo(nome: String, valore: String, cambia: (String) -> Unit) {
 
 /** Luogo, ripiano e fila. Con [comeGruppo], null vuol dire la posizione del gruppo. */
 @Composable
-private fun SceltaPosizione(m: Modello, titolo: String, valore: String?, comeGruppo: Boolean, scegli: (String?) -> Unit) {
+private fun SceltaPosizione(m: Modello, titolo: String, valore: String?, comeGruppo: Boolean,
+                            dove: Modifier = Modifier.padding(horizontal = 12.dp), scegli: (String?) -> Unit) {
     var nuova by remember { mutableStateOf(false) }
     val luoghi = m.posizioni.filter { it.tipo == "luogo" }
     val attuale = valore ?: m.posizione
@@ -187,7 +188,7 @@ private fun SceltaPosizione(m: Modello, titolo: String, valore: String?, comeGru
     val fila = resto.takeWhile { it == '/' }
     val ripiano = resto.removePrefix(fila)
     fun componi(l: String, f: String, r: String) = scegli(if (haRipiani(l)) l + f + r else l)
-    Column(Modifier.padding(horizontal = 12.dp)) {
+    Column(dove) {
         Text("$titolo: $attuale", fontWeight = FontWeight.Bold)
         Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             Menu(if (valore == null) "Come il gruppo" else luogo, buildList {

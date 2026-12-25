@@ -18,6 +18,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
@@ -48,6 +49,8 @@ fun App(m: Modello) {
             else -> Schermata.ELENCO
         }
     }
+    val tastiera = LocalSoftwareKeyboardController.current
+    LaunchedEffect(m.schermata) { tastiera?.hide() }
     Box(Modifier.fillMaxSize().safeDrawingPadding()) {
         when (m.schermata) {
             Schermata.CHIAVE -> SchermataChiave(m)

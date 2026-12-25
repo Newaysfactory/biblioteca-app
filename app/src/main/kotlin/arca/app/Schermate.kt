@@ -26,6 +26,7 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
@@ -162,7 +163,12 @@ private fun Fotocamera(m: Modello, foto: Boolean, scattata: () -> Unit, pronta: 
             lettore.close()
         }
     }
-    AndroidView({ PreviewView(it).apply { controller = controllo } }, Modifier.fillMaxSize())
+    AndroidView({
+        PreviewView(it).apply {
+            implementationMode = PreviewView.ImplementationMode.COMPATIBLE // altrimenti può uscire dal riquadro
+            controller = controllo
+        }
+    }, Modifier.fillMaxSize().clipToBounds())
 }
 
 @Composable
