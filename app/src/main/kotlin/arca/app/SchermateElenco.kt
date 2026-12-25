@@ -1,0 +1,212 @@
+package arca.app
+
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import arca.core.*
+
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+fun SchermataElenco(m: Modello) {
+    val ordinati = remember(m.indice, m.ordine, m.posizioni) { m.indice.ordinati(m.ordine, m.posizioni) }
+    val luoghi = remember(m.indice, m.posizioni) {
+        m.indice.libri.groupingBy { scomponi(it.posizione, m.posizioni)?.luogo }.eachCount()
+    }
+    val filtrati = remember(ordinati, m.filtro) {
+        if (m.filtro == null) ordinati else ordinati.filter { scomponi(it.posizione, m.posizioni)?.luogo == m.filtro }
+    }
+    val trovati = remember(m.testo, filtrati) { m.indice.cerca(m.testo, filtrati) }
+    val scelti = m.scelti
+    var sposto by remember { mutableStateOf(false) }
+    var elimino by remember { mutableStateOf(false) }
+    BackHandler(scelti != null) { m.scelti = null }
+
+    Column(Modifier.fillMaxSize()) {
+        if (scelti == null) Avvisi(m)
+        OutlinedTextField(m.testo, m::cercaTesto, Modifier.fillMaxWidth().padding(12.dp, 8.dp, 12.dp, 4.dp), singleLine = true,
+            label = { Text("Cerca titolo, autore, editore o posizione") },
+            trailingIcon = { if (m.testo.isNotEmpty()) TextButton({ m.cercaTesto("") }) { Text("X") } })
+        Row(Modifier.padding(horizontal = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Menu(m.ordine.nome, Ordine.entries.map { o -> o.nome to { m.ordina(o) } }, Modifier.weight(1f))
+            Menu(m.filtro?.let { "Solo $it" } ?: "Tutte le posizioni",
+                listOf("Tutte le posizioni" to { m.filtra(null) }) + m.posizioni.filter { it.tipo == "luogo" }.map { p ->
+                    "${p.sigla} – ${p.descrizione} (${luoghi[p.sigla] ?: 0})" to { m.filtra(p.sigla) }
+                }, Modifier.weight(1f))
+        }
+        Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text(when {
+                scelti != null -> if (scelti.size == 1) "1 scelto" else "${scelti.size} scelti"
+                m.testo.isBlank() && m.filtro == null -> "${m.libri.size} libri"
+                else -> "${trovati.size} trovati su ${m.libri.size}"
+            }, Modifier.weight(1f), style = MaterialTheme.typography.labelLarge)
+            if (scelti == null) {
+                TextButton({ m.scelti = emptySet() }) { Text("Scegli") }
+                TextButton(m::sincronizza, enabled = !m.sincronizzo) { Text(if (m.sincronizzo) "Aggiorno..." else "Aggiorna") }
+            } else {
+                TextButton({ m.scelti = scelti + trovati.map { it.id } }) { Text("Tutti (${trovati.size})") }
+                TextButton({ m.scelti = null }) { Text("Fine") }
+            }
+        }
+        if (m.indice.libri.isEmpty() && m.libri.isNotEmpty()) LinearProgressIndicator(Modifier.fillMaxWidth())
+        LazyColumn(Modifier.weight(1f), m.scorrimento) {
+            items(trovati, key = { it.id }) { l ->
+                fun cambia() {
+                    val s = m.scelti ?: emptySet()
+                    m.scelti = if (l.id in s) s - l.id else s + l.id
+                }
+                ListItem(
+                    leadingContent = if (scelti == null) null else ({ Checkbox(l.id in scelti, { cambia() }) }),
+                    headlineContent = { Text(l.titolo) },
+                    supportingContent = { Text(listOf(l.autore, l.editore).filter { it.isNotEmpty() }.joinToString(" · ")) },
+                    trailingContent = { Text(l.posizione, fontWeight = FontWeight.Bold) },
+                    modifier = Modifier.combinedClickable(onLongClick = { cambia() }) {
+                        if (scelti == null) m.apriLibro(l.id) else cambia()
+                    })
+                HorizontalDivider()
+            }
+        }
+        if (scelti == null) {
+            Button({ m.piuLibri = false; m.schermata = Schermata.SCANSIONE },
+                Modifier.fillMaxWidth().padding(12.dp, 12.dp, 12.dp, 4.dp).height(56.dp)) { Text("Scansiona libri") }
+            Versione(Modifier.align(Alignment.CenterHorizontally).padding(bottom = 4.dp))
+        } else Row(Modifier.padding(12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Button({ sposto = true }, Modifier.weight(1f).height(56.dp), enabled = scelti.isNotEmpty()) { Text("Cambia posizione") }
+            OutlinedButton({ elimino = true }, Modifier.height(56.dp), enabled = scelti.isNotEmpty()) { Text("Elimina") }
+        }
+    }
+    if (scelti != null) {
+        if (sposto) SpostaScelti(m, scelti) { sposto = false }
+        if (elimino) ConfermaElimina(m, scelti) { elimino = false }
+    }
+}
+
+@Composable
+private fun Avvisi(m: Modello) {
+    m.nuovaVersione?.let { v ->
+        Avviso(m.scaricamento?.let { "Scarico la versione ${v.nome}: $it%" } ?: "È disponibile la versione ${v.nome}",
+            "Aggiorna", m::installaAggiornamento)
+    }
+    m.problema?.let { p ->
+        Avviso(p, if ("chiave" in p.lowercase()) "Chiave" else "Riprova") {
+            if ("chiave" in p.lowercase()) m.schermata = Schermata.CHIAVE else m.sincronizza()
+        }
+    }
+    if (m.inAttesa > 0) Avviso("${m.inAttesa} modifiche da inviare", "Invia", m::sincronizza)
+    AvvisoAnnulla(m)
+    if (m.bozze.isNotEmpty()) Avviso("${m.bozze.size} libri scansionati da salvare", "Apri") {
+        m.schermata = Schermata.GRUPPO
+    }
+}
+
+@Composable
+private fun SpostaScelti(m: Modello, scelti: Set<String>, chiudi: () -> Unit) {
+    val libri = m.libri.filter { it.id in scelti }
+    var dove by remember { mutableStateOf(libri.map { it.posizione }.distinct().singleOrNull() ?: SENZA_POSTO) }
+    AlertDialog(chiudi, title = { Text(if (libri.size == 1) "Sposta 1 libro" else "Sposta ${libri.size} libri") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                SceltaPosizione(m, "Nuova posizione", dove, false, Modifier) { dove = it!! }
+                Text(descrivi(dove, m.posizioni))
+            }
+        },
+        confirmButton = { TextButton({ chiudi(); m.sposta(scelti, dove) }) { Text("Sposta in $dove") } },
+        dismissButton = { TextButton(chiudi) { Text("Annulla") } })
+}
+
+@Composable
+private fun ConfermaElimina(m: Modello, id: Set<String>, chiudi: () -> Unit) {
+    val libri = m.libri.filter { it.id in id }
+    AlertDialog(chiudi, title = { Text(if (libri.size == 1) "Eliminare 1 libro?" else "Eliminare ${libri.size} libri?") },
+        text = {
+            Text(libri.take(5).joinToString("\n") { "• ${it.titolo}" } +
+                (if (libri.size > 5) "\ne altri ${libri.size - 5}" else "") + "\n\nSubito dopo puoi ancora annullare.")
+        },
+        confirmButton = {
+            TextButton({ chiudi(); m.elimina(id) }, colors = ButtonDefaults.textButtonColors(
+                contentColor = MaterialTheme.colorScheme.error)) { Text("Elimina") }
+        },
+        dismissButton = { TextButton(chiudi) { Text("Annulla") } })
+}
+
+/** Un libro del catalogo: si guarda, si corregge, si elimina. */
+@Composable
+fun SchermataModifica(m: Modello) {
+    // Quello all'apertura: se intanto arriva un aggiornamento si salvano solo i campi cambiati qui.
+    val prima = remember(m.libroAperto) { m.libri.firstOrNull { it.id == m.libroAperto } }
+    if (prima == null || m.libri.none { it.id == prima.id }) {
+        LaunchedEffect(Unit) { m.schermata = Schermata.ELENCO }
+        return
+    }
+    var ora by remember(prima.id) { mutableStateOf(prima) }
+    var isbn by remember(prima.id) { mutableStateOf(prima.isbn) }
+    var abbandono by remember { mutableStateOf(false) }
+    var elimino by remember { mutableStateOf(false) }
+    val isbnValido = if (isbn.isBlank()) "" else Isbn.normalizza(isbn) ?: if (isbn == prima.isbn) isbn else null
+    val dopo = ora.copy(titolo = pulisci(ora.titolo), autore = pulisci(ora.autore), editore = pulisci(ora.editore),
+        categoria = pulisci(ora.categoria), isbn = isbnValido ?: prima.isbn)
+    val cambiato = dopo != prima || isbnValido == null
+    fun esci() { if (cambiato) abbandono = true else m.schermata = Schermata.ELENCO }
+    BackHandler { esci() }
+
+    Column(Modifier.fillMaxSize()) {
+        Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text(prima.titolo, style = MaterialTheme.typography.titleLarge)
+            SceltaPosizione(m, "Posizione", ora.posizione, false, Modifier) { ora = ora.copy(posizione = it!!) }
+            Text(descrivi(ora.posizione, m.posizioni))
+            if (ora.posizione != prima.posizione) Ricollocazione(prima.posizione, ora.posizione)
+            Dato("Titolo", ora.titolo) { ora = ora.copy(titolo = it) }
+            Dato("Autore (cognome e nome)", ora.autore) { ora = ora.copy(autore = it) }
+            Dato("Editore", ora.editore) { ora = ora.copy(editore = it) }
+            Dato("Categoria", ora.categoria) { ora = ora.copy(categoria = it) }
+            OutlinedTextField(isbn, { isbn = it }, Modifier.fillMaxWidth(), label = { Text("ISBN") }, singleLine = true,
+                isError = isbnValido == null, supportingText = if (isbnValido != null) null else ({ Text("ISBN non valido") }),
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Ascii))
+            if (prima.aggiuntoIl.isNotEmpty()) Text("Aggiunto il ${prima.aggiuntoIl}")
+            TextButton({ elimino = true }, colors = ButtonDefaults.textButtonColors(
+                contentColor = MaterialTheme.colorScheme.error)) { Text("Elimina dal catalogo") }
+        }
+        Row(Modifier.padding(12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            OutlinedButton(::esci, Modifier.height(52.dp)) { Text("Indietro") }
+            Button({ m.salvaModifiche(prima, dopo) }, Modifier.weight(1f).height(52.dp),
+                enabled = dopo != prima && isbnValido != null && dopo.titolo.isNotEmpty()) { Text("Salva modifiche") }
+        }
+    }
+    if (elimino) ConfermaElimina(m, setOf(prima.id)) { elimino = false }
+    if (abbandono) AlertDialog({ abbandono = false }, title = { Text("Uscire senza salvare?") },
+        text = { Text("Le modifiche a questo libro andranno perse.") },
+        confirmButton = { TextButton({ m.schermata = Schermata.ELENCO }) { Text("Esci") } },
+        dismissButton = { TextButton({ abbandono = false }) { Text("Continua a modificare") } })
+}
+
+@Composable
+private fun Dato(nome: String, valore: String, cambia: (String) -> Unit) =
+    OutlinedTextField(valore, cambia, Modifier.fillMaxWidth(), label = { Text(nome) })
+
+@Composable
+fun Menu(etichetta: String, voci: List<Pair<String, () -> Unit>>, dove: Modifier = Modifier) {
+    var aperto by remember { mutableStateOf(false) }
+    Box(dove) {
+        OutlinedButton({ aperto = true }, if (dove == Modifier) Modifier else Modifier.fillMaxWidth(),
+            contentPadding = PaddingValues(horizontal = 12.dp)) {
+            Text("$etichetta ▾", maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
+        DropdownMenu(aperto, { aperto = false }) {
+            voci.forEach { (testo, azione) -> DropdownMenuItem({ Text(testo) }, { aperto = false; azione() }) }
+        }
+    }
+}

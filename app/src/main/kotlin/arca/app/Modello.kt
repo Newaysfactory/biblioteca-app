@@ -2,6 +2,7 @@ package arca.app
 
 import android.app.Application
 import android.net.Uri
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -17,10 +18,10 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
 
-enum class Schermata { ELENCO, SCANSIONE, FOTO, GRUPPO, LIBRO, CHIAVE }
+enum class Schermata { ELENCO, SCANSIONE, FOTO, GRUPPO, LIBRO, MODIFICA, CHIAVE }
 
-/** L'ultimo salvataggio, finché si può annullare. */
-class Annullabile(val testo: String, val contrarie: List<Operazione>, val bozze: List<Bozza>)
+/** L'ultima azione, finché si può annullare. [bozze] sono i libri da rimettere nel gruppo. */
+class Annullabile(val testo: String, val contrarie: List<Operazione>, val bozze: List<Bozza> = emptyList())
 
 class Modello(app: Application) : AndroidViewModel(app) {
     private val servizi = Servizi.di(app)
@@ -112,6 +113,69 @@ class Modello(app: Application) : AndroidViewModel(app) {
     private fun preparaIndice() {
         preparazione?.cancel()
         preparazione = viewModelScope.launch { indice = withContext(Dispatchers.Default) { Indice(libri) } }
+    }
+
+    // --- Elenco. Sta qui e non nella schermata, così tornando da un libro si ritrova tutto com'era.
+
+    var testo by mutableStateOf("")
+        private set
+    var ordine by mutableStateOf(Ordine.entries.firstOrNull { it.name == memoria.getString("ordine", null) } ?: Ordine.RECENTI)
+        private set
+    /** Sigla del luogo, null per tutti. */
+    var filtro by mutableStateOf<String?>(null)
+        private set
+    /** Punto dell'elenco: nuovo a ogni ricerca, così riparte dall'inizio. */
+    var scorrimento by mutableStateOf(LazyListState())
+        private set
+    /** Libri scelti; null quando non si sta scegliendo. */
+    var scelti by mutableStateOf<Set<String>?>(null)
+    var libroAperto by mutableStateOf<String?>(null)
+        private set
+
+    fun cercaTesto(t: String) {
+        testo = t
+        scorrimento = LazyListState()
+    }
+
+    fun ordina(o: Ordine) {
+        ordine = o
+        scorrimento = LazyListState()
+        memoria.edit().putString("ordine", o.name).apply()
+    }
+
+    fun filtra(luogo: String?) {
+        filtro = luogo
+        scorrimento = LazyListState()
+    }
+
+    fun apriLibro(id: String) {
+        libroAperto = id
+        schermata = Schermata.MODIFICA
+    }
+
+    fun salvaModifiche(prima: Libro, dopo: Libro) {
+        esegui(listOfNotNull(modifica(prima, dopo, LocalDate.now().toString())), "Modificato «${dopo.titolo}»")
+        schermata = Schermata.ELENCO
+    }
+
+    fun sposta(id: Set<String>, dove: String) {
+        val oggi = LocalDate.now().toString()
+        val ops = libri.filter { it.id in id }.mapNotNull { modifica(it, it.copy(posizione = dove), oggi) }
+        esegui(ops, if (ops.size == 1) "Spostato 1 libro in $dove" else "Spostati ${ops.size} libri in $dove")
+        scelti = null
+    }
+
+    fun elimina(id: Set<String>) {
+        val ops = libri.filter { it.id in id }.map { Operazione.Elimina(it.id) }
+        esegui(ops, if (ops.size == 1) "Eliminato 1 libro" else "Eliminati ${ops.size} libri")
+        scelti = null
+        schermata = Schermata.ELENCO
+    }
+
+    private fun esegui(ops: List<Operazione>, descrizione: String) {
+        if (ops.isEmpty()) return
+        annullabile = Annullabile(descrizione, Operazione.contrarie(ops, libri))
+        registra(ops)
     }
 
     // --- Chiave di accesso
@@ -220,14 +284,20 @@ class Modello(app: Application) : AndroidViewModel(app) {
         togli(pronte.map { it.id }.toSet())
         annullabile = Annullabile(if (pronte.size == 1) "Salvato 1 libro" else "Salvati ${pronte.size} libri", contrarie, pronte)
         avviso = null
-        if (bozze.isEmpty()) schermata = Schermata.ELENCO
+        if (bozze.isEmpty()) {
+            // I libri appena salvati devono vedersi in cima, non nascosti da una ricerca precedente.
+            cercaTesto("")
+            filtra(null)
+            schermata = Schermata.ELENCO
+        }
     }
 
-    /** Riporta il catalogo a prima del salvataggio e rimette i libri nel gruppo. */
+    /** Riporta il catalogo a prima dell'ultima azione; se era un salvataggio rimette i libri nel gruppo. */
     fun annulla() {
         val a = annullabile ?: return
         annullabile = null
         registra(a.contrarie)
+        if (a.bozze.isEmpty()) return
         salvaBozze(a.bozze + bozze.filter { b -> a.bozze.none { it.id == b.id } })
         schermata = Schermata.GRUPPO
     }

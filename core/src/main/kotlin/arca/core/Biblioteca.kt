@@ -70,6 +70,13 @@ sealed interface Operazione {
     }
 }
 
+/** Le modifiche per portare un libro da [prima] a [dopo]; null se non cambia nulla. */
+fun modifica(prima: Libro, dopo: Libro, oggi: String): Operazione? {
+    val campi = Libro.CAMPI.zip(prima.valori().zip(dopo.valori())).filter { (_, v) -> v.first != v.second }
+        .associate { (nome, v) -> nome to v.second }
+    return if (campi.isEmpty()) null else Operazione.Modifica(prima.id, campi + ("modificato_il" to oggi))
+}
+
 /** Copia locale del catalogo più la coda delle modifiche non ancora inviate. */
 class Biblioteca(private val cartella: File, private val archivio: () -> Archivio?) {
     private val turno = Any()

@@ -10,7 +10,11 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import arca.core.*
 
@@ -51,9 +55,10 @@ fun SchermataGruppo(m: Modello) {
                         Column {
                             val sotto = listOf(b.autore, b.editore).filter { it.isNotBlank() }.joinToString(" · ")
                             if (sotto.isNotEmpty()) Text(sotto)
-                            Text(if (m.pronto) descrivi(b, esito, m.posizione) else "Un momento...", fontWeight = FontWeight.Bold,
+                            Text(if (m.pronto) descrivi(b, esito) else "Un momento...", fontWeight = FontWeight.Bold,
                                 color = if (esito is Esito.Pronto || esito is Esito.InCorso) MaterialTheme.colorScheme.primary
                                     else MaterialTheme.colorScheme.error)
+                            Destinazione(b, esito, m.posizione)
                         }
                     },
                     modifier = Modifier.clickable { m.apri(b.id) })
@@ -83,19 +88,53 @@ private fun titolo(b: Bozza, esito: Esito) = when {
     else -> "Libro senza ISBN"
 }
 
-private fun descrivi(b: Bozza, esito: Esito, delGruppo: String): String {
+private fun descrivi(b: Bozza, esito: Esito): String = when (esito) {
+    Esito.Nuovo -> "Libro nuovo"
+    is Esito.Associato -> if (b.isbn.isEmpty()) "Già in catalogo" else "Già in catalogo, aggiungo l'ISBN"
+    is Esito.Presente -> "Già in catalogo"
+    is Esito.Dubbio -> "Forse c'è già: tocca per scegliere"
+    Esito.SenzaTitolo -> if (b.stato == Stato.SENZA_RETE) "Senza rete: tocca per riprovare o scrivere i dati"
+        else "Non trovato: tocca per scrivere il titolo"
+    Esito.InCorso -> "Cerco i dati..."
+}
+
+/** Dove andrà il libro salvando, su una riga sua. */
+@Composable
+private fun Destinazione(b: Bozza, esito: Esito, delGruppo: String) {
     val dove = posizioneFinale(b, esito, delGruppo)
-    fun spostamento(l: Libro) = if (dove == l.posizione) "resta in $dove" else "${l.posizione} → $dove"
-    return when (esito) {
-        Esito.Nuovo -> "Nuovo, in $dove"
-        is Esito.Associato -> (if (b.isbn.isEmpty()) "Già in catalogo, " else "Già in catalogo, aggiungo l'ISBN, ") + spostamento(esito.libro)
-        is Esito.Presente -> "Già in catalogo, " + spostamento(esito.libro)
-        is Esito.Dubbio -> "Forse c'è già: tocca per scegliere"
-        Esito.SenzaTitolo -> if (b.stato == Stato.SENZA_RETE) "Senza rete: tocca per riprovare o scrivere i dati"
-            else "Non trovato: tocca per scrivere il titolo"
-        Esito.InCorso -> "Cerco i dati..."
+    when (esito) {
+        Esito.Nuovo -> Ricollocazione(null, dove)
+        is Esito.Associato -> Ricollocazione(esito.libro.posizione, dove)
+        is Esito.Presente -> Ricollocazione(esito.libro.posizione, dove)
+        else -> {}
     }
 }
+
+/** Verde: posto di un libro nuovo. Arancione: il libro si sposta. Grigio: resta dov'è. */
+@Composable
+fun Ricollocazione(da: String?, a: String) {
+    FlowRow(Modifier.padding(top = 6.dp), horizontalArrangement = Arrangement.spacedBy(6.dp),
+        verticalArrangement = Arrangement.spacedBy(4.dp), itemVerticalAlignment = Alignment.CenterVertically) {
+        when (da) {
+            null -> Etichetta("Lo metto in ", a, Color(0xFFC8E6C9), Color(0xFF1B5E20))
+            a -> Etichetta("Resta in ", a, Color(0xFFE0E0E0), Color(0xFF424242))
+            else -> {
+                Etichetta("Ora è in ", da, Color(0xFFE0E0E0), Color(0xFF424242))
+                Text("→", fontWeight = FontWeight.Bold)
+                Etichetta("Lo sposto in ", a, Color(0xFFFFB74D), Color(0xFF3E2000))
+            }
+        }
+    }
+}
+
+@Composable
+private fun Etichetta(testo: String, sigla: String, sfondo: Color, colore: Color) =
+    Surface(color = sfondo, contentColor = colore, shape = MaterialTheme.shapes.small) {
+        Text(buildAnnotatedString {
+            append(testo)
+            withStyle(SpanStyle(fontWeight = FontWeight.Bold)) { append(sigla) }
+        }, Modifier.padding(8.dp, 4.dp), softWrap = false)
+    }
 
 /** Un libro del gruppo: scelta fra quelli già in catalogo, dati e posizione. */
 @Composable
@@ -152,6 +191,7 @@ fun SchermataLibro(m: Modello) {
                 Campo("Categoria", b.categoria) { v -> m.modifica(b.id) { it.copy(categoria = v) } }
             }
             SceltaPosizione(m, "Posizione", b.posizione, true, Modifier) { p -> m.modifica(b.id) { it.copy(posizione = p) } }
+            Destinazione(b, esito, m.posizione)
             TextButton({ m.togli(setOf(b.id)) }) { Text("Togli dal gruppo") }
         }
         Button({ m.schermata = Schermata.GRUPPO }, Modifier.fillMaxWidth().padding(12.dp).height(52.dp)) {
@@ -178,15 +218,12 @@ private fun Campo(nome: String, valore: String, cambia: (String) -> Unit) {
 
 /** Luogo, ripiano e fila. Con [comeGruppo], null vuol dire la posizione del gruppo. */
 @Composable
-private fun SceltaPosizione(m: Modello, titolo: String, valore: String?, comeGruppo: Boolean,
+fun SceltaPosizione(m: Modello, titolo: String, valore: String?, comeGruppo: Boolean,
                             dove: Modifier = Modifier.padding(horizontal = 12.dp), scegli: (String?) -> Unit) {
     var nuova by remember { mutableStateOf(false) }
     val luoghi = m.posizioni.filter { it.tipo == "luogo" }
     val attuale = valore ?: m.posizione
-    val luogo = luoghi.filter { attuale.startsWith(it.sigla) }.maxByOrNull { it.sigla.length }?.sigla ?: SENZA_POSTO
-    val resto = attuale.removePrefix(luogo)
-    val fila = resto.takeWhile { it == '/' }
-    val ripiano = resto.removePrefix(fila)
+    val (luogo, fila, ripiano) = scomponi(attuale, m.posizioni) ?: Posto(SENZA_POSTO, "", "")
     fun componi(l: String, f: String, r: String) = scegli(if (haRipiani(l)) l + f + r else l)
     Column(dove) {
         Text("$titolo: $attuale", fontWeight = FontWeight.Bold)
@@ -227,15 +264,4 @@ private fun NuovaPosizione(m: Modello, chiudi: () -> Unit, creata: (String) -> U
                 enabled = sigla.isNotBlank() && problema == null && descrizione.isNotBlank()) { Text("Crea") }
         },
         dismissButton = { TextButton(chiudi) { Text("Annulla") } })
-}
-
-@Composable
-private fun Menu(etichetta: String, voci: List<Pair<String, () -> Unit>>) {
-    var aperto by remember { mutableStateOf(false) }
-    Box {
-        OutlinedButton({ aperto = true }) { Text("$etichetta ▾") }
-        DropdownMenu(aperto, { aperto = false }) {
-            voci.forEach { (testo, azione) -> DropdownMenuItem({ Text(testo) }, { aperto = false; azione() }) }
-        }
-    }
 }

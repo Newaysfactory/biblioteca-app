@@ -47,6 +47,22 @@ data class Posizione(val sigla: String, val descrizione: String, val tipo: Strin
 /** Nei luoghi come le scatole o NC non ci sono ripiani. */
 fun haRipiani(luogo: String) = luogo.isNotEmpty() && luogo != SENZA_POSTO && !luogo.last().isDigit()
 
+/** Le parti di un codice: "M/3" è luogo M, fila /, ripiano 3. */
+data class Posto(val luogo: String, val fila: String, val ripiano: String)
+
+/** null se il luogo non è nella legenda. */
+fun scomponi(codice: String, posizioni: List<Posizione>): Posto? {
+    val luogo = posizioni.filter { it.tipo == "luogo" && codice.startsWith(it.sigla) }.maxByOrNull { it.sigla.length }?.sigla
+        ?: return null
+    val resto = codice.removePrefix(luogo)
+    val fila = resto.takeWhile { it == '/' }
+    return Posto(luogo, fila, resto.removePrefix(fila))
+}
+
+enum class Ordine(val nome: String) {
+    RECENTI("Ultimi inseriti"), AUTORE("Autore"), TITOLO("Titolo"), EDITORE("Casa editrice"), POSIZIONE("Posizione")
+}
+
 /** Tutti i codici di posizione possibili con questa legenda, in minuscolo. */
 private fun codici(posizioni: List<Posizione>): Set<String> {
     fun sigle(tipo: String) = posizioni.filter { it.tipo == tipo }.map { it.sigla }
@@ -118,6 +134,8 @@ sealed interface Abbinamento {
 class Indice(val origine: List<Libro>) {
     private class Voce(val libro: Libro) {
         val ordine = semplifica(libro.titolo)
+        val ordineAutore = semplifica(libro.autore)
+        val ordineEditore = semplifica(libro.editore)
         val testo = semplifica(libro.run { "$titolo $autore $editore $categoria $isbn" })
         val titolo = principale(libro.titolo)
         val titoloIntero = parole(libro.titolo)
@@ -133,11 +151,32 @@ class Indice(val origine: List<Libro>) {
     fun conId(id: String) = perId[id]
     fun conIsbn(isbn: String) = perIsbn[isbn] ?: emptyList()
 
-    fun cerca(testo: String): List<Libro> {
+    private val vociPerId = voci.associateBy { it.libro.id }
+
+    /** Tutto il catalogo nell'ordine scelto; a parità, per titolo. Chi non ha il dato va in fondo. */
+    fun ordinati(ordine: Ordine, posizioni: List<Posizione>): List<Libro> = when (ordine) {
+        Ordine.TITOLO -> voci
+        Ordine.AUTORE -> voci.sortedWith(compareBy({ it.ordineAutore.isEmpty() }, { it.ordineAutore }))
+        Ordine.EDITORE -> voci.sortedWith(compareBy({ it.ordineEditore.isEmpty() }, { it.ordineEditore }))
+        Ordine.POSIZIONE -> {
+            val posti = origine.map { it.posizione }.distinct().associateWith { scomponi(it, posizioni) }
+            fun posto(v: Voce) = posti[v.libro.posizione]
+            voci.sortedWith(compareBy({ posto(it) == null || posto(it)?.luogo == SENZA_POSTO },
+                { posto(it)?.luogo?.lowercase() }, { posto(it)?.ripiano }, { posto(it)?.fila }))
+        }
+        Ordine.RECENTI -> {
+            // I libri del catalogo iniziale non hanno data: vengono dopo, per titolo.
+            val riga = origine.withIndex().associate { (i, l) -> l.id to i }
+            val (conData, senza) = voci.partition { it.libro.aggiuntoIl.isNotEmpty() }
+            conData.sortedWith(compareByDescending<Voce> { it.libro.aggiuntoIl }.thenByDescending { riga[it.libro.id] }) + senza
+        }
+    }.map { it.libro }
+
+    fun cerca(testo: String, fra: List<Libro> = libri): List<Libro> {
         val cercate = semplifica(testo).split(" ").filter { it.isNotEmpty() }
         val sigla = testo.trim()
-        if (sigla.isEmpty()) return libri
-        return voci.filter { v ->
+        if (sigla.isEmpty()) return fra
+        return fra.mapNotNull { vociPerId[it.id] }.filter { v ->
             v.libro.posizione.equals(sigla, ignoreCase = true) ||
                 cercate.isNotEmpty() && cercate.all { it in v.testo }
         }.map { it.libro }

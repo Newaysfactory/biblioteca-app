@@ -306,6 +306,40 @@ class CoreTest {
         for (s in listOf("", "m", "M1", "nc", "box22", "A/B", "1A", "a b")) assertNotNull(problemaSigla(s, p), s)
     }
 
+    @Test fun `ordini dell'elenco`() {
+        val p = Csv.posizioni(LEGENDA + "M,Studio,luogo\nCA,alto,luogo\nC,corridoio,luogo\n1,primo,ripiano\n2,secondo,ripiano\n/,seconda,fila\n")
+        val l = listOf(
+            Libro("a", titolo = "Zeta", autore = "Rossi", editore = "Adelphi", posizione = "M/1"),
+            Libro("b", titolo = "Èta", autore = "", editore = "einaudi", posizione = "NC"),
+            Libro("c", titolo = "Beta", autore = "Bianchi", editore = "", posizione = "M2", aggiuntoIl = "2026-12-24"),
+            Libro("d", titolo = "Alfa", autore = "Àvila", editore = "Bur", posizione = "M1", aggiuntoIl = "2026-12-25"),
+            Libro("e", titolo = "Gamma", autore = "Bianchi", editore = "Bur", posizione = "CA", aggiuntoIl = "2026-12-25"))
+        val i = Indice(l)
+        fun ordine(o: Ordine) = i.ordinati(o, p).joinToString("") { it.id }
+        assertEquals("edcba", ordine(Ordine.RECENTI))
+        assertEquals("dcbea", ordine(Ordine.TITOLO))
+        assertEquals("dceab", ordine(Ordine.AUTORE))
+        assertEquals("adebc", ordine(Ordine.EDITORE))
+        assertEquals("edacb", ordine(Ordine.POSIZIONE))
+        assertEquals(listOf("e", "c"), i.cerca("bianchi", i.ordinati(Ordine.RECENTI, p)).map { it.id })
+        assertEquals(Posto("M", "/", "1"), scomponi("M/1", p))
+        assertEquals("CA", scomponi("CA", p)?.luogo)
+        assertNull(scomponi("X1", p))
+    }
+
+    @Test fun `modifica ed eliminazione annullabili`() {
+        val l = catalogo[0]
+        assertNull(modifica(l, l, "2026-12-25"))
+        val ops = listOf(modifica(l, l.copy(titolo = "Altro", posizione = "NC"), "2026-12-25")!!, Operazione.Elimina("3"))
+        assertEquals(mapOf("titolo" to "Altro", "posizione" to "NC", "modificato_il" to "2026-12-25"),
+            (ops[0] as Operazione.Modifica).campi)
+        val dopo = ops.map { Operazione.da(it.json()) }.fold(catalogo) { c, op -> op.applica(c) }
+        assertEquals(catalogo.size - 1, dopo.size)
+        assertEquals("Altro", dopo[0].titolo)
+        val annullato = Operazione.contrarie(ops, catalogo).fold(dopo) { c, op -> op.applica(c) }
+        assertEquals(catalogo.toSet(), annullato.toSet())
+    }
+
     private companion object {
         const val LEGENDA = "sigla,descrizione,tipo\nNC,non collocato,luogo\n"
     }
