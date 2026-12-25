@@ -82,10 +82,13 @@ fun SchermataScansione(m: Modello) {
                 else -> Button({ chiedi.launch(Manifest.permission.CAMERA) }) { Text("Consenti la fotocamera") }
             }
         }
+        val aPosto = giaAPosto(m)
         if (!m.piuLibri) {
             val ultima = m.bozze.firstOrNull()
+            val inCatalogo = ultima?.takeIf { it.id in aPosto }?.let { b -> m.indice.conIsbn(b.isbn).singleOrNull() }
             Text(m.avviso ?: when {
                 ultima == null -> "Nessun libro nella lista"
+                inCatalogo != null -> "✓ Già a posto in ${inCatalogo.posizione}: ${inCatalogo.titolo}"
                 ultima.titolo.isNotBlank() -> "✓ ${ultima.titolo}"
                 ultima.stato == Stato.CERCO -> "✓ ${ultima.isbn}, cerco i dati..."
                 else -> "✓ ${ultima.isbn}"
@@ -107,7 +110,8 @@ fun SchermataScansione(m: Modello) {
         }
         if (!m.piuLibri && m.bozze.isNotEmpty()) Button({ m.schermata = Schermata.GRUPPO },
             Modifier.fillMaxWidth().padding(12.dp, 8.dp, 12.dp, 0.dp).heightIn(min = 52.dp)) {
-            Text("Controlla e salva (${m.bozze.size})")
+            val daSalvare = m.bozze.size - aPosto.size
+            Text(if (daSalvare == 0) "Vedi la lista (${m.bozze.size})" else "Controlla e salva ($daSalvare)")
         }
         Row(Modifier.padding(horizontal = 12.dp)) {
             if (m.piuLibri) TextButton({ cambiaModo(false) }, enabled = !m.leggoFoto) { Text("Un libro alla volta") }

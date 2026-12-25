@@ -317,16 +317,17 @@ class Modello(app: Application) : AndroidViewModel(app) {
 
     fun togli(id: Set<String>) = salvaBozze(bozze.filter { it.id !in id })
 
-    /** Salva i libri pronti; quelli da controllare restano nel gruppo. */
+    /** Salva i libri pronti e toglie quelli già a posto; quelli da controllare restano nel gruppo. */
     fun salvaGruppo() {
         if (!pronto) return
         val esiti = valuta(bozze, indice)
         val pronte = bozze.filter { esiti[it.id] is Esito.Pronto }
+        val salvati = pronte.size - aPosto(pronte, esiti, posizione).size
         val ops = operazioni(pronte, esiti, posizione, LocalDate.now().toString())
         val contrarie = Operazione.contrarie(ops, libri)
         registra(ops)
         togli(pronte.map { it.id }.toSet())
-        proponiAnnulla(Annullabile(if (pronte.size == 1) "Salvato 1 libro" else "Salvati ${pronte.size} libri", contrarie, pronte))
+        proponiAnnulla(Annullabile(if (salvati == 1) "Salvato 1 libro" else "Salvati $salvati libri", contrarie, pronte))
         avviso = null
         if (bozze.isEmpty()) {
             // I libri appena salvati devono vedersi in cima, non nascosti da una ricerca precedente.
@@ -334,6 +335,13 @@ class Modello(app: Application) : AndroidViewModel(app) {
             filtra(null)
             schermata = Schermata.ELENCO
         }
+    }
+
+    /** Tutti i libri della lista sono già a posto: la svuota e basta. */
+    fun chiudiLista() {
+        salvaBozze(emptyList())
+        avviso = null
+        schermata = Schermata.ELENCO
     }
 
     /** Riporta il catalogo a prima dell'ultima azione; se era un salvataggio rimette i libri nel gruppo. */

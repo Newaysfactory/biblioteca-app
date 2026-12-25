@@ -273,6 +273,21 @@ class CoreTest {
         assertEquals(emptyList(), operazioni(listOf(b), esiti, "M/3", "2026-12-25"))
     }
 
+    @Test fun `niente da fare solo se salvare non cambia nulla`() {
+        val gruppo = listOf(
+            bozza("9788804668237", "", "", ""), // stesso ISBN
+            bozza("b", "La mossa del cavallo", "Camilleri Andrea", "Sellerio", posizione = "M1"), // riceve l'ISBN
+            Bozza("m", titolo = "Oceano mare", autore = "Baricco Alessandro", stato = Stato.A_MANO, posizione = "S2", scelta = "4"),
+            bozza("c", "Il nome della rosa", "Eco Umberto", "Mondolibri"), // dubbio
+            bozza("a", "Pastorale americana", "Roth Philip", "Einaudi"),
+            Bozza("e", "e"))
+        val esiti = valuta(gruppo, Indice(catalogo))
+        assertEquals(setOf("9788804668237", "m"), aPosto(gruppo, esiti, "M/3"))
+        assertEquals(setOf("9788804668237", "m"), aPosto(gruppo, esiti, SENZA_POSTO))
+        assertEquals(setOf("m"), aPosto(gruppo, esiti, "P2"))
+        assertEquals(emptySet(), aPosto(gruppo, emptyMap(), "M/3"))
+    }
+
     @Test fun `bozze salvate e rilette`() {
         for (b in listOf(bozza("x", "T", "A", "E", "S1", ""), Bozza("m", titolo = "T", stato = Stato.A_MANO)))
             assertEquals(b, Bozza.da(JSONObject(b.json().toString())))

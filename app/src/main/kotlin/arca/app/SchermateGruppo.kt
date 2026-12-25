@@ -24,6 +24,13 @@ import arca.core.*
 private fun esiti(m: Modello): Map<String, Esito> =
     remember(m.bozze, m.indice, m.libri) { if (m.pronto) valuta(m.bozze, m.indice) else emptyMap() }
 
+/** I libri della lista già in catalogo e già al loro posto: per loro non c'è niente da salvare. */
+@Composable
+fun giaAPosto(m: Modello): Set<String> {
+    val esiti = esiti(m)
+    return remember(m.bozze, esiti, m.posizione) { aPosto(m.bozze, esiti, m.posizione) }
+}
+
 /** Tutti i libri scansionati, una riga ciascuno, da salvare insieme. Tenendo premuto se ne scelgono alcuni. */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
@@ -32,11 +39,14 @@ fun SchermataGruppo(m: Modello) {
     var spuntati by remember { mutableStateOf(emptySet<String>()) }
     val scelti = spuntati.filter { id -> m.bozze.any { it.id == id } }.toSet()
     BackHandler(scelti.isNotEmpty()) { spuntati = emptySet() }
-    val pronte = m.bozze.filter { esiti[it.id] is Esito.Pronto }
-    val daVedere = m.bozze.size - pronte.size
+    val aPosto = giaAPosto(m)
+    val daSalvare = m.bozze.size - aPosto.size
+    val pronte = m.bozze.filter { esiti[it.id] is Esito.Pronto && it.id !in aPosto }
+    val daVedere = daSalvare - pronte.size
     Column(Modifier.fillMaxSize()) {
         if (scelti.isEmpty())
-            Text("Da salvare: ${m.bozze.size}", Modifier.padding(16.dp, 12.dp), style = MaterialTheme.typography.titleLarge)
+            Text(if (daSalvare == 0) "Niente da salvare" else "Da salvare: $daSalvare", Modifier.padding(16.dp, 12.dp),
+                style = MaterialTheme.typography.titleLarge)
         else Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
             Text(if (scelti.size == 1) "1 scelto" else "${scelti.size} scelti", Modifier.weight(1f),
                 style = MaterialTheme.typography.titleLarge)
@@ -60,7 +70,8 @@ fun SchermataGruppo(m: Modello) {
                         Column {
                             val sotto = listOf(b.autore, b.editore).filter { it.isNotBlank() }.joinToString(" · ")
                             if (sotto.isNotEmpty()) Text(sotto)
-                            Text(if (m.pronto) descrivi(b, esito) else "Un momento...", fontWeight = FontWeight.Bold,
+                            Text(if (!m.pronto) "Un momento..." else if (b.id in aPosto) "Già in catalogo, niente da fare"
+                                else descrivi(b, esito), fontWeight = FontWeight.Bold,
                                 color = if (esito is Esito.Pronto || esito is Esito.InCorso) MaterialTheme.colorScheme.primary
                                     else MaterialTheme.colorScheme.error)
                             Destinazione(b, esito, m.posizione)
@@ -82,13 +93,21 @@ fun SchermataGruppo(m: Modello) {
                 Modifier.padding(16.dp, 8.dp, 16.dp, 0.dp))
             AvvisoAnnulla(m)
             val stessa = pronte.all { it.posizione == null }
-            Button(m::salvaGruppo, Modifier.fillMaxWidth().padding(12.dp, 8.dp, 12.dp, 0.dp).heightIn(min = 56.dp),
+            if (daSalvare == 0) {
+                if (m.bozze.isNotEmpty()) Text(
+                    if (m.bozze.size == 1) "Il libro è già a posto: non c'è niente da fare."
+                    else "I libri sono già tutti a posto: non c'è niente da fare.", Modifier.padding(16.dp, 8.dp, 16.dp, 0.dp))
+                Button(m::chiudiLista, Modifier.fillMaxWidth().padding(12.dp, 8.dp, 12.dp, 0.dp).heightIn(min = 56.dp)) {
+                    Text("OK")
+                }
+            } else Button(m::salvaGruppo, Modifier.fillMaxWidth().padding(12.dp, 8.dp, 12.dp, 0.dp).heightIn(min = 56.dp),
                 enabled = pronte.isNotEmpty()) {
                 if (!m.pronto) Text("Un momento...") else Text("Salva " + (if (pronte.size == 1) "1 libro" else "${pronte.size} libri") +
                     if (stessa && pronte.isNotEmpty() && m.posizione != SENZA_POSTO) " in ${m.posizione}" else "")
             }
             Row(Modifier.padding(12.dp, 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedButton({ m.schermata = Schermata.ELENCO }, Modifier.weight(1f)) { Text("Indietro") }
+                if (daSalvare > 0)
+                    OutlinedButton({ m.schermata = Schermata.ELENCO }, Modifier.weight(1f)) { Text("Indietro") }
                 OutlinedButton({ m.schermata = Schermata.SCANSIONE }, Modifier.weight(1f)) { Text("Scansiona ancora") }
             }
         }

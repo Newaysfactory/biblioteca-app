@@ -148,21 +148,33 @@ class AppTest {
             schermo.onNodeWithText("X").performClick()
             schermo.onNodeWithText("Scansiona libri").performClick()
             // Gruppo di tre libri senza uscire dalla scansione: uno presente, uno senza ISBN in catalogo, uno nuovo.
-            fun scrivi(isbn: String, quanti: Int) {
+            fun scrivi(isbn: String, attesa: String) {
                 schermo.onNodeWithText("Scrivi a mano").performClick()
                 schermo.onNode(hasSetTextAction()).performTextInput(isbn)
                 schermo.onNodeWithText("Cerca").performClick()
-                aspetta("Controlla e salva ($quanti)")
+                aspetta(attesa)
             }
-            scrivi("88-04-66823-7", 1)
-            scrivi("9788817106108", 2)
+            // Già in catalogo e già al suo posto: non c'è niente da salvare.
+            scrivi("88-04-66823-7", "Vedi la lista (1)")
+            aspetta("Già a posto in M/3: 1984")
+            fotografa("3_scansione_a_posto")
+            schermo.onNodeWithText("Vedi la lista (1)").performClick()
+            aspetta("Niente da salvare")
+            aspetta("non c'è niente da fare")
+            schermo.onNodeWithText("Salva", substring = true).assertDoesNotExist()
+            fotografa("3_niente_da_fare")
+            schermo.onNodeWithText("OK").performClick()
+            aspetta("1503 libri")
+            schermo.onNodeWithText("Scansiona libri").performClick()
+            scrivi("88-04-66823-7", "Vedi la lista (1)")
+            scrivi("9788817106108", "Controlla e salva (1)")
             schermo.onNodeWithText("Scrivi a mano").performClick()
             schermo.onNodeWithText("Il libro non ha l'ISBN").performClick()
             aspetta("Basta il titolo")
             schermo.onNode(hasSetTextAction() and hasText("Titolo")).performTextInput("Almanacco del nonno")
             fotografa("3_senza_isbn")
             schermo.onNodeWithText("Torna alla lista").performClick()
-            aspetta("Da salvare: 3")
+            aspetta("Da salvare: 2")
             aspetta("Resta in M/3")
             aspetta("Lo metto in NC")
             schermo.waitUntil(45_000) {
@@ -186,7 +198,7 @@ class AppTest {
             schermo.onNodeWithText("Torna alla lista").performClick()
 
             // Posizione nuova per tutti, diversa per il primo della lista (l'almanacco).
-            aspetta("Da salvare: 3")
+            aspetta("Da salvare: 2")
             schermo.onNodeWithText("NC ▾").performClick()
             scegli("Nuova posizione...")
             schermo.onNode(hasSetTextAction() and hasText("Sigla")).performTextInput("SO")

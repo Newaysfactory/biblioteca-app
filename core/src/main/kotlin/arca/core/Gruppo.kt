@@ -84,6 +84,11 @@ fun posizioneFinale(b: Bozza, esito: Esito, delGruppo: String): String {
     return if (scelta == SENZA_POSTO) libro.posizione else scelta
 }
 
+/** Le bozze di libri già in catalogo per cui salvare non cambierebbe nulla. */
+fun aPosto(gruppo: List<Bozza>, esiti: Map<String, Esito>, delGruppo: String): Set<String> =
+    gruppo.filter { esiti[it.id] is Esito.Pronto && operazioni(listOf(it), esiti, delGruppo, "").isEmpty() }
+        .map { it.id }.toSet()
+
 /** Le modifiche al catalogo per salvare le bozze pronte. */
 fun operazioni(gruppo: List<Bozza>, esiti: Map<String, Esito>, delGruppo: String, oggi: String): List<Operazione> =
     gruppo.mapNotNull { b ->
