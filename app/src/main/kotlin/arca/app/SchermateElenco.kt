@@ -7,13 +7,17 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -34,10 +38,15 @@ fun SchermataElenco(m: Modello) {
     var sposto by remember { mutableStateOf(false) }
     var elimino by remember { mutableStateOf(false) }
     BackHandler(scelti != null) { m.scelti = null }
+    // Mentre si scrive lo spazio serve ai risultati.
+    val tastiera = WindowInsets.ime.getBottom(LocalDensity.current) > 0
+    val fuoco = LocalFocusManager.current
 
     Column(Modifier.fillMaxSize()) {
-        if (scelti == null) Avvisi(m)
+        if (scelti == null && !tastiera) Avvisi(m)
         OutlinedTextField(m.testo, m::cercaTesto, Modifier.fillMaxWidth().padding(12.dp, 8.dp, 12.dp, 4.dp), singleLine = true,
+            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+            keyboardActions = KeyboardActions(onSearch = { fuoco.clearFocus() }),
             label = { Text("Cerca titolo, autore, editore o posizione") },
             trailingIcon = { if (m.testo.isNotEmpty()) TextButton({ m.cercaTesto("") }) { Text("X") } })
         Row(Modifier.padding(horizontal = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -80,9 +89,9 @@ fun SchermataElenco(m: Modello) {
             }
         }
         if (scelti == null) {
-            Button({ m.piuLibri = false; m.schermata = Schermata.SCANSIONE },
+            if (!tastiera) Button({ m.piuLibri = false; m.schermata = Schermata.SCANSIONE },
                 Modifier.fillMaxWidth().padding(12.dp, 12.dp, 12.dp, 4.dp).height(56.dp)) { Text("Scansiona libri") }
-            Versione(Modifier.align(Alignment.CenterHorizontally).padding(bottom = 4.dp))
+            if (!tastiera) Versione(Modifier.align(Alignment.CenterHorizontally).padding(bottom = 4.dp))
         } else Row(Modifier.padding(12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Button({ sposto = true }, Modifier.weight(1f).height(56.dp), enabled = scelti.isNotEmpty()) { Text("Cambia posizione") }
             OutlinedButton({ elimino = true }, Modifier.height(56.dp), enabled = scelti.isNotEmpty()) { Text("Elimina") }

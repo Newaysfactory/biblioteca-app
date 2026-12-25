@@ -112,7 +112,12 @@ class Modello(app: Application) : AndroidViewModel(app) {
 
     private fun preparaIndice() {
         preparazione?.cancel()
-        preparazione = viewModelScope.launch { indice = withContext(Dispatchers.Default) { Indice(libri) } }
+        preparazione = viewModelScope.launch {
+            val nuovo = withContext(Dispatchers.Default) { Indice(libri) }
+            // Chi è in cima resta in cima, altrimenti i libri appena inseriti finirebbero nascosti sopra.
+            if (scorrimento.firstVisibleItemIndex == 0) scorrimento = LazyListState()
+            indice = nuovo
+        }
     }
 
     // --- Elenco. Sta qui e non nella schermata, così tornando da un libro si ritrova tutto com'era.

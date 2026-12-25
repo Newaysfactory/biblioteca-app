@@ -122,6 +122,7 @@ class AppTest {
                 File(it, "tempi.txt").writeText("ritorno $ritorno ms, ricerca $ricerca ms, indice $indice ms")
             }
             assertTrue("Ritorno all'elenco lento: $ritorno ms", ritorno < 5000)
+            schermo.onNode(hasSetTextAction()).performImeAction() // chiude la tastiera
             assertTrue("Ricerca lenta: $ricerca ms", ricerca < 5000)
             schermo.onNodeWithText("X").performClick()
             schermo.onNodeWithText("Scansiona libri").performClick()
@@ -186,7 +187,9 @@ class AppTest {
 
             aspetta("Salvati 3 libri")
             aspetta("1504 libri")
-            aspetta("Almanacco del nonno") // appena inserito: in cima
+            schermo.waitUntil(15_000) { // appena inserito: in cima, e si vede
+                schermo.onAllNodesWithText("Almanacco del nonno").fetchSemanticsNodes().any { it.boundsInRoot.height > 0 }
+            }
             fotografa("6_salvati")
             fun libro(titolo: String) = Servizi.di(contesto).biblioteca.libri.firstOrNull { it.titolo == titolo }
             assertEquals("SO", libro("1984")?.posizione)
@@ -204,6 +207,7 @@ class AppTest {
             // Elenco: filtro, scelta di più libri, spostamento, eliminazione, modifica, ordine.
             schermo.onNodeWithText("Elenco").performClick()
             schermo.onNodeWithText("Cerca titolo", substring = true).performTextInput("zibaldone")
+            schermo.onNode(hasSetTextAction()).performImeAction()
             aspetta("1500 trovati su 1503")
             schermo.onNodeWithText("Scegli").performClick()
             schermo.onNodeWithText("Tutti (1500)").performClick()
