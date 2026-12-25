@@ -1,5 +1,7 @@
 package arca.app
 
+import android.content.Context
+import android.content.res.Configuration
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
@@ -19,9 +21,19 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import arca.core.*
+import kotlin.math.roundToInt
 
 class MainActivity : ComponentActivity() {
     private val modello by viewModels<Modello>()
+
+    /** Carattere grande: s'ingrandisce tutta l'app, finestre comprese, oltre alla misura scelta nel telefono. */
+    override fun attachBaseContext(base: Context) {
+        super.attachBaseContext(base)
+        if (Aspetto.grande(base)) applyOverrideConfiguration(Configuration().apply {
+            fontScale = 0f // non impostato: resta quello del telefono
+            densityDpi = (base.resources.configuration.densityDpi * Aspetto.INGRANDIMENTO).roundToInt()
+        })
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -55,7 +67,9 @@ fun App(m: Modello) {
             Schermata.GRUPPO -> SchermataGruppo(m)
             Schermata.LIBRO -> SchermataLibro(m)
             Schermata.MODIFICA -> SchermataModifica(m)
+            Schermata.IMPOSTAZIONI -> SchermataImpostazioni(m)
         }
+        if (m.finestraAggiornamento) FinestraAggiornamento(m)
     }
 }
 

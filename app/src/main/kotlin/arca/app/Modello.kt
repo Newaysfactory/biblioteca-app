@@ -21,7 +21,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
 
-enum class Schermata { ELENCO, SCANSIONE, FOTO, GRUPPO, LIBRO, MODIFICA, CHIAVE }
+enum class Schermata { ELENCO, SCANSIONE, FOTO, GRUPPO, LIBRO, MODIFICA, IMPOSTAZIONI, CHIAVE }
 
 /** CHIAVE: serve l'utente. SENZA_RETE: si sistema da solo. ERRORE: dati scaricati illeggibili. */
 enum class Collegamento { OK, SENZA_RETE, CHIAVE, ERRORE }
@@ -382,6 +382,23 @@ class Modello(app: Application) : AndroidViewModel(app) {
     }
 
     // --- Aggiornamento
+
+    /** Esito del controllo chiesto dalle impostazioni. */
+    var controllo by mutableStateOf<String?>(null)
+        private set
+
+    fun cercaAggiornamento() {
+        controllo = "Controllo..."
+        viewModelScope.launch {
+            controllo = try {
+                nuovaVersione = withContext(Dispatchers.IO) { Aggiornamenti.cerca() }
+                finestraAggiornamento = nuovaVersione != null
+                if (nuovaVersione == null) "Hai già l'ultima versione" else null
+            } catch (_: Exception) {
+                "Non riesco a controllare: riprova più tardi"
+            }
+        }
+    }
 
     fun installaAggiornamento() {
         val v = nuovaVersione ?: return

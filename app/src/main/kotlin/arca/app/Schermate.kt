@@ -106,7 +106,7 @@ fun SchermataScansione(m: Modello) {
             }
         }
         if (!m.piuLibri && m.bozze.isNotEmpty()) Button({ m.schermata = Schermata.GRUPPO },
-            Modifier.fillMaxWidth().padding(12.dp, 8.dp, 12.dp, 0.dp).height(52.dp)) {
+            Modifier.fillMaxWidth().padding(12.dp, 8.dp, 12.dp, 0.dp).heightIn(min = 52.dp)) {
             Text("Controlla e salva (${m.bozze.size})")
         }
         Row(Modifier.padding(horizontal = 12.dp)) {

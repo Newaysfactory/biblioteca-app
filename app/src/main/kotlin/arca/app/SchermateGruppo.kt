@@ -69,7 +69,7 @@ fun SchermataGruppo(m: Modello) {
             Modifier.padding(16.dp, 8.dp, 16.dp, 0.dp))
         AvvisoAnnulla(m)
         val stessa = pronte.all { it.posizione == null }
-        Button(m::salvaGruppo, Modifier.fillMaxWidth().padding(12.dp, 8.dp, 12.dp, 0.dp).height(56.dp),
+        Button(m::salvaGruppo, Modifier.fillMaxWidth().padding(12.dp, 8.dp, 12.dp, 0.dp).heightIn(min = 56.dp),
             enabled = pronte.isNotEmpty()) {
             if (!m.pronto) Text("Un momento...") else Text("Salva " + (if (pronte.size == 1) "1 libro" else "${pronte.size} libri") +
                 if (stessa && pronte.isNotEmpty() && m.posizione != SENZA_POSTO) " in ${m.posizione}" else "")
@@ -194,7 +194,7 @@ fun SchermataLibro(m: Modello) {
             Destinazione(b, esito, m.posizione)
             TextButton({ m.togli(setOf(b.id)) }) { Text("Togli dal gruppo") }
         }
-        Button({ m.schermata = Schermata.GRUPPO }, Modifier.fillMaxWidth().padding(12.dp).height(52.dp)) {
+        Button({ m.schermata = Schermata.GRUPPO }, Modifier.fillMaxWidth().padding(12.dp).heightIn(min = 52.dp)) {
             Text("Torna al gruppo")
         }
     }
@@ -227,7 +227,7 @@ fun SceltaPosizione(m: Modello, titolo: String, valore: String?, comeGruppo: Boo
     fun componi(l: String, f: String, r: String) = scegli(if (haRipiani(l)) l + f + r else l)
     Column(dove) {
         Text("$titolo: $attuale", fontWeight = FontWeight.Bold)
-        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             Menu(if (valore == null) "Come il gruppo" else luogo, buildList {
                 if (comeGruppo) add("Come il gruppo" to { scegli(null) })
                 luoghi.forEach { p -> add("${p.sigla} – ${p.descrizione}" to { componi(p.sigla, "", "") }) }
@@ -245,7 +245,7 @@ fun SceltaPosizione(m: Modello, titolo: String, valore: String?, comeGruppo: Boo
 }
 
 @Composable
-private fun NuovaPosizione(m: Modello, chiudi: () -> Unit, creata: (String) -> Unit) {
+fun NuovaPosizione(m: Modello, chiudi: () -> Unit, creata: (String) -> Unit) {
     var sigla by remember { mutableStateOf("") }
     var descrizione by remember { mutableStateOf("") }
     val problema = if (sigla.isBlank()) null else problemaSigla(sigla.trim(), m.posizioni)

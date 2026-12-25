@@ -16,6 +16,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
@@ -44,11 +45,17 @@ fun SchermataElenco(m: Modello) {
 
     Column(Modifier.fillMaxSize()) {
         if (scelti == null && !tastiera) Avvisi(m)
-        OutlinedTextField(m.testo, m::cercaTesto, Modifier.fillMaxWidth().padding(12.dp, 8.dp, 12.dp, 4.dp), singleLine = true,
-            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-            keyboardActions = KeyboardActions(onSearch = { fuoco.clearFocus() }),
-            label = { Text("Cerca titolo, autore, editore o posizione") },
-            trailingIcon = { if (m.testo.isNotEmpty()) TextButton({ m.cercaTesto("") }) { Text("X") } })
+        Row(Modifier.padding(start = 12.dp, top = 8.dp, end = if (scelti == null) 4.dp else 12.dp, bottom = 4.dp),
+            verticalAlignment = Alignment.CenterVertically) {
+            OutlinedTextField(m.testo, m::cercaTesto, Modifier.weight(1f), singleLine = true,
+                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                keyboardActions = KeyboardActions(onSearch = { fuoco.clearFocus() }),
+                label = { Text("Cerca titolo, autore, editore o posizione", maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                trailingIcon = { if (m.testo.isNotEmpty()) TextButton({ m.cercaTesto("") }) { Text("X") } })
+            if (scelti == null) IconButton({ m.schermata = Schermata.IMPOSTAZIONI }) {
+                Icon(painterResource(R.drawable.impostazioni), "Impostazioni")
+            }
+        }
         Row(Modifier.padding(horizontal = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Menu(m.ordine.nome, Ordine.entries.map { o -> o.nome to { m.ordina(o) } }, Modifier.weight(1f))
             Menu(m.filtro?.let { "Solo $it" } ?: "Tutte le posizioni",
@@ -98,7 +105,7 @@ fun SchermataElenco(m: Modello) {
                 Button({
                     m.piuLibri = false
                     m.schermata = if (m.bozze.isEmpty()) Schermata.SCANSIONE else Schermata.GRUPPO
-                }, Modifier.fillMaxWidth().padding(12.dp, 12.dp, 12.dp, 4.dp).height(56.dp)) {
+                }, Modifier.fillMaxWidth().padding(12.dp, 12.dp, 12.dp, 4.dp).heightIn(min = 56.dp)) {
                     Text(when (m.bozze.size) {
                         0 -> "Scansiona libri"
                         1 -> "Continua: 1 libro da salvare"
@@ -113,11 +120,10 @@ fun SchermataElenco(m: Modello) {
                 }
             }
         } else Row(Modifier.padding(12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Button({ sposto = true }, Modifier.weight(1f).height(56.dp), enabled = scelti.isNotEmpty()) { Text("Cambia posizione") }
-            OutlinedButton({ elimino = true }, Modifier.height(56.dp), enabled = scelti.isNotEmpty()) { Text("Elimina") }
+            Button({ sposto = true }, Modifier.weight(1f).heightIn(min = 56.dp), enabled = scelti.isNotEmpty()) { Text("Cambia posizione") }
+            OutlinedButton({ elimino = true }, Modifier.heightIn(min = 56.dp), enabled = scelti.isNotEmpty()) { Text("Elimina") }
         }
     }
-    if (m.finestraAggiornamento) FinestraAggiornamento(m)
     if (scelti != null) {
         if (sposto) SpostaScelti(m, scelti) { sposto = false }
         if (elimino) ConfermaElimina(m, scelti) { elimino = false }
@@ -139,7 +145,7 @@ private fun Avvisi(m: Modello) {
 }
 
 /** Una riga sola sullo stato dei dati, sempre nello stesso posto. */
-private fun statoDati(m: Modello): String {
+fun statoDati(m: Modello): String {
     val n = if (m.inAttesa == 1) "1 modifica" else "${m.inAttesa} modifiche"
     return when {
         // Senza rete riprova da sola ogni tanto: la scritta non deve lampeggiare.
@@ -154,7 +160,7 @@ private fun statoDati(m: Modello): String {
 }
 
 @Composable
-private fun FinestraAggiornamento(m: Modello) {
+fun FinestraAggiornamento(m: Modello) {
     val v = m.nuovaVersione ?: return
     val fase = Aggiornamenti.fase
     AlertDialog(m::chiudiAggiornamento,
@@ -268,8 +274,8 @@ fun SchermataModifica(m: Modello) {
                 contentColor = MaterialTheme.colorScheme.error)) { Text("Elimina dal catalogo") }
         }
         Row(Modifier.padding(12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            OutlinedButton(::esci, Modifier.height(52.dp)) { Text("Indietro") }
-            Button({ m.salvaModifiche(prima, dopo) }, Modifier.weight(1f).height(52.dp),
+            OutlinedButton(::esci, Modifier.heightIn(min = 52.dp)) { Text("Indietro") }
+            Button({ m.salvaModifiche(prima, dopo) }, Modifier.weight(1f).heightIn(min = 52.dp),
                 enabled = dopo != prima && isbnValido != null && dopo.titolo.isNotEmpty()) { Text("Salva modifiche") }
         }
     }

@@ -277,6 +277,38 @@ class AppTest {
             aspetta("Modificato «Il gattopardo»")
             aspetta("1 trovati su 1503")
             assertEquals("Romanzo", libro("Il gattopardo")?.categoria)
+
+            // Impostazioni: nuova posizione e carattere grande, che deve valere anche nelle finestre.
+            schermo.onNodeWithContentDescription("Impostazioni").performSemanticsAction(SemanticsActions.OnClick)
+            aspetta("Dimensione di testo")
+            fotografa("12_impostazioni")
+            schermo.onNodeWithText("Nuova posizione").performScrollTo().performSemanticsAction(SemanticsActions.OnClick)
+            aspetta("Dov'è")
+            schermo.onNode(hasSetTextAction() and hasText("Sigla")).performTextInput("BOX99")
+            schermo.onNode(hasSetTextAction() and hasText("Dov'è")).performTextInput("Scatola di prova")
+            scegli("Crea")
+            aspetta("Scatola di prova")
+            assertTrue(Servizi.di(contesto).biblioteca.posizioni.any { it.sigla == "BOX99" })
+            fun altezza() = schermo.onNodeWithText("Torna all'elenco").fetchSemanticsNode().size.height
+            val normale = altezza()
+            schermo.onNodeWithText("Grande").performScrollTo().performSemanticsAction(SemanticsActions.OnClick)
+            schermo.waitUntil(15_000) { runCatching { altezza() > normale * 1.1 }.getOrDefault(false) }
+            fotografa("13_grande")
+            // Il caso peggiore: anche il telefono ha il carattere ingrandito.
+            strumenti.uiAutomation.executeShellCommand("settings put system font_scale 1.3").close()
+            Thread.sleep(4000)
+            aspetta("Torna all'elenco")
+            fotografa("14_grande_impostazioni")
+            schermo.onNodeWithText("Torna all'elenco").performSemanticsAction(SemanticsActions.OnClick)
+            aspetta("1 trovati su 1503")
+            fotografa("14_grande_elenco")
+            schermo.onNodeWithText("Il gattopardo").performSemanticsAction(SemanticsActions.OnClick)
+            aspetta("Salva modifiche")
+            fotografa("14_grande_libro")
+            schermo.onNodeWithText("Indietro").performSemanticsAction(SemanticsActions.OnClick)
+            schermo.onNodeWithText("Continua: 3 libri da salvare").performSemanticsAction(SemanticsActions.OnClick)
+            aspetta("Da salvare: 3")
+            fotografa("14_grande_gruppo")
         } }
     }
 
