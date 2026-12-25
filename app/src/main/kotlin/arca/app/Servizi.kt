@@ -42,9 +42,10 @@ class Servizi private constructor(private val contesto: Context) {
         WorkManager.getInstance(contesto).enqueueUniqueWork("invio", ExistingWorkPolicy.REPLACE, lavoro)
     }
 
+    /** Non chiede che Android l'abbia verificata: la conferma può arrivare minuti dopo che la rete funziona. */
     fun reteDisponibile(): Boolean {
         val reti = contesto.getSystemService(ConnectivityManager::class.java)
-        return reti.getNetworkCapabilities(reti.activeNetwork)?.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED) == true
+        return reti.getNetworkCapabilities(reti.activeNetwork)?.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) == true
     }
 
     /** Come sta andando l'invio in secondo piano; null se non ce n'è mai stato uno. */

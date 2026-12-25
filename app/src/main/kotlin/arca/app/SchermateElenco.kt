@@ -142,7 +142,8 @@ private fun Avvisi(m: Modello) {
 private fun statoDati(m: Modello): String {
     val n = if (m.inAttesa == 1) "1 modifica" else "${m.inAttesa} modifiche"
     return when {
-        m.sincronizzo -> "Sincronizzo..."
+        // Senza rete riprova da sola ogni tanto: la scritta non deve lampeggiare.
+        m.sincronizzo && m.collegamento != Collegamento.SENZA_RETE -> "Sincronizzo..."
         m.inAttesa > 0 && (m.collegamento == Collegamento.OK || m.collegamento == Collegamento.SENZA_RETE) ->
             "$n: partono da sole appena c'è rete"
         m.inAttesa > 0 -> "$n al sicuro sul telefono"
