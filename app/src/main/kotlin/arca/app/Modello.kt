@@ -1,7 +1,6 @@
 package arca.app
 
 import android.app.Application
-import android.net.Uri
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.work.WorkInfo
 import kotlinx.coroutines.delay
@@ -21,7 +20,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
 
-enum class Schermata { ELENCO, SCANSIONE, FOTO, GRUPPO, LIBRO, MODIFICA, IMPOSTAZIONI, CHIAVE }
+enum class Schermata { ELENCO, SCANSIONE, GRUPPO, LIBRO, MODIFICA, IMPOSTAZIONI, CHIAVE }
 
 /** CHIAVE: serve l'utente. SENZA_RETE: si sistema da solo. ERRORE: dati scaricati illeggibili. */
 enum class Collegamento { OK, SENZA_RETE, CHIAVE, ERRORE }
@@ -53,13 +52,9 @@ class Modello(app: Application) : AndroidViewModel(app) {
         private set
     /** Spiegazione da mostrare accanto alla chiave di accesso. */
     var problema by mutableStateOf<String?>(null)
-    var problemaFoto by mutableStateOf<String?>(null)
     var bozze by mutableStateOf(leggiBozze())
         private set
     var posizione by mutableStateOf(memoria.getString("posizione", SENZA_POSTO)!!)
-        private set
-    var foto by mutableStateOf<FotoLetta?>(null)
-    var leggoFoto by mutableStateOf(false)
         private set
     var nuovaVersione by mutableStateOf<NuovaVersione?>(null)
         private set
@@ -67,9 +62,6 @@ class Modello(app: Application) : AndroidViewModel(app) {
     var rimandato by mutableStateOf(false)
         private set
     var finestraAggiornamento by mutableStateOf(false)
-
-    /** Scansione: foto di più libri invece di un codice alla volta. */
-    var piuLibri by mutableStateOf(false)
 
     init {
         preparaIndice()
@@ -396,25 +388,6 @@ class Modello(app: Application) : AndroidViewModel(app) {
     private fun leggiBozze(): List<Bozza> {
         val a = JSONArray(servizi.fileBozze.leggi() ?: return emptyList())
         return (0 until a.length()).map { Bozza.da(a.getJSONObject(it)) }
-    }
-
-    // --- Foto di più libri
-
-    fun leggiFoto(uri: Uri) {
-        leggoFoto = true
-        problemaFoto = null
-        viewModelScope.launch {
-            try {
-                val letta = withContext(Dispatchers.Default) { LettoreFoto.leggi(getApplication(), uri) }
-                if (schermata == Schermata.SCANSIONE) { // altrimenti nel frattempo è stata chiusa
-                    foto = letta
-                    schermata = Schermata.FOTO
-                }
-            } catch (e: Exception) {
-                problemaFoto = "Foto non leggibile: ${e.message}"
-            }
-            leggoFoto = false
-        }
     }
 
     // --- Aggiornamento

@@ -52,7 +52,6 @@ fun App(m: Modello) {
     BackHandler(m.schermata != Schermata.ELENCO && m.schermata != Schermata.CHIAVE) {
         m.schermata = when (m.schermata) {
             Schermata.LIBRO -> Schermata.GRUPPO
-            Schermata.FOTO -> Schermata.SCANSIONE
             else -> Schermata.ELENCO
         }
     }
@@ -63,7 +62,6 @@ fun App(m: Modello) {
             Schermata.CHIAVE -> SchermataChiave(m)
             Schermata.ELENCO -> SchermataElenco(m)
             Schermata.SCANSIONE -> SchermataScansione(m)
-            Schermata.FOTO -> SchermataFoto(m)
             Schermata.GRUPPO -> SchermataGruppo(m)
             Schermata.LIBRO -> SchermataLibro(m)
             Schermata.MODIFICA -> SchermataModifica(m)

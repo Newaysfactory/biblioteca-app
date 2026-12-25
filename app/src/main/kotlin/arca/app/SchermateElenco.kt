@@ -102,7 +102,6 @@ fun SchermataElenco(m: Modello) {
                 // Un gruppo lasciato a metà si riprende da qui: da lì si può anche continuare a scansionare.
                 val daSalvare = m.bozze.size - giaAPosto(m).size
                 Button({
-                    m.piuLibri = false
                     if (daSalvare == 0) m.chiudiLista() // restavano solo libri già a posto
                     m.schermata = if (daSalvare == 0) Schermata.SCANSIONE else Schermata.GRUPPO
                 }, Modifier.fillMaxWidth().padding(12.dp, 12.dp, 12.dp, 4.dp).heightIn(min = 56.dp)) {

@@ -8,7 +8,6 @@ App Android (Kotlin, Compose) per il catalogo di casa. Moduli, installazione e p
 - La logica senza Android va in `core/`, con i suoi test; `app/` contiene solo interfaccia, fotocamera e servizi Android.
 - I CSV devono essere identici byte per byte a quelli scritti da Python in `biblioteca-dati`. Se cambia il formato, aggiornare entrambe le parti e rigenerare `core/src/test/resources/da_python.csv`.
 - Le modifiche fatte senza rete restano in coda e si riapplicano: devono poter essere ripetute senza creare doppioni.
-- La scansione singola è la funzione principale; la foto di più libri è un'aggiunta e non deve peggiorarla.
 - Testi dell'app e commit in italiano, brevi.
 
 ## Test

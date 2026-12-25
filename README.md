@@ -1,6 +1,6 @@
 # Biblioteca
 
-App Android per il catalogo di casa: ricerca, scansione degli ISBN (uno alla volta o da una foto di più libri), uso senza rete.
+App Android per il catalogo di casa: ricerca, scansione degli ISBN, uso senza rete.
 I dati stanno in un repository privato separato; qui c'è solo il codice.
 
 ## Installazione

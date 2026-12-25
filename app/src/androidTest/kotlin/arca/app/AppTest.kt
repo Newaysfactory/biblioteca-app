@@ -4,7 +4,6 @@ import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
-import android.net.Uri
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
@@ -15,6 +14,8 @@ import androidx.test.platform.app.InstrumentationRegistry
 import arca.core.Csv
 import arca.core.Isbn
 import arca.core.Libro
+import com.google.android.gms.tasks.Tasks
+import com.google.mlkit.vision.common.InputImage
 import java.io.File
 import kotlin.system.measureTimeMillis
 import org.junit.Assert.assertEquals
@@ -110,25 +111,6 @@ class AppTest {
             aspetta("1503 libri")
 
             schermo.onNodeWithText("Scansiona libri").performClick()
-            aspetta("Inquadra i codici")
-            schermo.onNodeWithText("Foto di più libri").performClick()
-            // Scatto vero con la fotocamera dell'emulatore, che non inquadra libri.
-            val bottone = hasText("Scatta") and isEnabled()
-            schermo.waitUntil(30_000) { schermo.onAllNodes(bottone).fetchSemanticsNodes().isNotEmpty() }
-            schermo.onNode(bottone).performClick()
-            try {
-                schermo.waitUntil(60_000) {
-                    schermo.onAllNodesWithText("Codici letti: 0").fetchSemanticsNodes().isNotEmpty()
-                }
-            } finally {
-                fotografa("2_dopo_lo_scatto")
-            }
-            fotografa("2_foto")
-            schermo.onNodeWithText("Rifai").performClick()
-            aspetta("Scatta")
-            Thread.sleep(8000)
-            fotografa("2_piu_libri")
-            schermo.onNodeWithText("Un libro alla volta").performClick()
             aspetta("Inquadra i codici")
             Thread.sleep(8000)
             fotografa("2_scansione")
@@ -359,23 +341,16 @@ class AppTest {
         } }
     }
 
-    @Test fun fotoConDodiciCodici() {
-        val attesi = (0 until 12).map { conControllo("97888${10_000_00 + it * 7919}") }
-        val foto = Bitmap.createBitmap(4000, 3000, Bitmap.Config.ARGB_8888)
+    @Test fun leggeUnCodice() {
+        val isbn = conControllo("978881000000")
+        val foto = Bitmap.createBitmap(640, 480, Bitmap.Config.ARGB_8888)
         Canvas(foto).run {
             drawColor(Color.rgb(120, 90, 70))
-            attesi.forEachIndexed { i, isbn ->
-                save()
-                translate(150f + (i % 4) * 960, 200f + (i / 4) * 950)
-                rotate(listOf(0f, 4f, -5f, 180f)[i % 4], 200f, 150f)
-                disegna(isbn, this)
-                restore()
-            }
+            translate(120f, 90f)
+            disegna(isbn, this)
         }
-        val file = File(contesto.cacheDir, "prova.jpg")
-        file.outputStream().use { foto.compress(Bitmap.CompressFormat.JPEG, 85, it) }
-        val lette = LettoreFoto.leggi(contesto, Uri.fromFile(file))
-        assertEquals(attesi.toSet(), lette.codici.map { it.isbn }.toSet())
+        val letti = lettore().use { Tasks.await(it.process(InputImage.fromBitmap(foto, 0))) }
+        assertEquals(listOf(isbn), letti.map { it.rawValue })
     }
 
     private fun conControllo(s: String) = (0..9).firstNotNullOf { Isbn.normalizza(s + it) }
