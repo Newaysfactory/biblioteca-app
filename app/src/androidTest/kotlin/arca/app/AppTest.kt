@@ -51,6 +51,12 @@ class AppTest {
         throw e
     }
 
+    /** Voce di un menu o di una finestra: appena aperti l'emulatore a volte non riesce a toccarli davvero. */
+    private fun scegli(testo: String) {
+        schermo.waitUntil(15_000) { schermo.onAllNodesWithText(testo).fetchSemanticsNodes().isNotEmpty() }
+        schermo.onNodeWithText(testo).performSemanticsAction(SemanticsActions.OnClick)
+    }
+
     @Test fun elencoRicercaEScansione() {
         val dati = File(contesto.filesDir, "dati").apply { mkdirs() }
         File(dati, "libri.csv").writeText(Csv.libri(listOf(
@@ -167,19 +173,19 @@ class AppTest {
             // Posizione nuova per tutti, diversa per il primo della lista (l'almanacco).
             aspetta("Da salvare: 3")
             schermo.onNodeWithText("NC ▾").performClick()
-            schermo.onNodeWithText("Nuova posizione...").performClick()
+            scegli("Nuova posizione...")
             schermo.onNode(hasSetTextAction() and hasText("Sigla")).performTextInput("SO")
             schermo.onNode(hasSetTextAction() and hasText("Dov'è")).performTextInput("soffitta")
-            schermo.onNodeWithText("Crea").performClick()
+            scegli("Crea")
             aspetta("Ora è in M/3")
             aspetta("Ora è in NC")
             aspetta("Lo sposto in SO")
             schermo.onAllNodes(isToggleable())[0].performClick()
             aspetta("Posizione per 1 libro scelto")
             schermo.onNodeWithText("Come il gruppo ▾").performClick()
-            schermo.onNodeWithText("S – salone").performClick()
+            scegli("S – salone")
             schermo.onNodeWithText("Ripiano ▾").performClick()
-            schermo.onNodeWithText("2 – secondo ripiano").performClick()
+            scegli("2 – secondo ripiano")
             aspetta("Lo metto in S2")
             fotografa("5_gruppo")
             schermo.onNodeWithText("Fatto").performClick()
@@ -217,15 +223,15 @@ class AppTest {
             fotografa("8_scelti")
             schermo.onNodeWithText("Cambia posizione").performClick()
             schermo.onNodeWithText("NC ▾").performClick()
-            schermo.onNodeWithText("M – Studio").performClick()
-            schermo.onNodeWithText("Sposta in M").performClick()
+            scegli("M – Studio")
+            scegli("Sposta in M")
             aspetta("Spostati 1499 libri in M")
             fun quanti(dove: String) = Servizi.di(contesto).biblioteca.libri.count { it.posizione == dove }
             assertEquals(1499, quanti("M"))
             schermo.onNodeWithText("X").performClick()
             aspetta("1503 libri")
             schermo.onNodeWithText("Tutte le posizioni ▾").performClick()
-            schermo.onNodeWithText("NC – non collocato (2)").performClick()
+            scegli("NC – non collocato (2)")
             aspetta("2 trovati su 1503")
             fotografa("9_filtro")
             schermo.onNodeWithText("Scegli").performClick()
@@ -233,17 +239,17 @@ class AppTest {
             schermo.onNodeWithText("Elimina").performClick()
             aspetta("Eliminare 2 libri?")
             fotografa("10_elimina")
-            schermo.onNode(hasText("Elimina") and hasAnyAncestor(isDialog())).performClick()
+            schermo.onNode(hasText("Elimina") and hasAnyAncestor(isDialog())).performSemanticsAction(SemanticsActions.OnClick)
             aspetta("Eliminati 2 libri")
             assertEquals(1501, Servizi.di(contesto).biblioteca.libri.size)
             schermo.onNodeWithText("Annulla").performSemanticsAction(SemanticsActions.OnClick)
             aspetta("2 trovati su 1503")
             schermo.onNodeWithText("Solo NC ▾").performClick()
-            schermo.onNodeWithText("Tutte le posizioni").performClick()
+            scegli("Tutte le posizioni")
             aspetta("1503 libri")
 
             schermo.onNodeWithText("Ultimi inseriti ▾").performClick()
-            schermo.onNodeWithText("Autore").performClick()
+            scegli("Autore")
             aspetta("Volume 1".lowercase())
             schermo.onNodeWithText("Autore ▾").assertExists()
             schermo.onNodeWithText("Cerca titolo", substring = true).performTextInput("gattopardo")
@@ -252,7 +258,7 @@ class AppTest {
             schermo.onNode(hasSetTextAction() and hasText("Categoria")).performScrollTo().performTextReplacement("Romanzo")
             schermo.onNodeWithText("Indietro").performClick()
             aspetta("Uscire senza salvare?")
-            schermo.onNodeWithText("Continua a modificare").performClick()
+            scegli("Continua a modificare")
             fotografa("11_modifica")
             schermo.onNodeWithText("Salva modifiche").performClick()
             aspetta("Modificato «Il gattopardo»")

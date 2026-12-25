@@ -1,0 +1,47 @@
+name: Pubblica
+on:
+  push:
+    tags: ["v*.*.*"]
+permissions:
+  contents: write
+  actions: read
+jobs:
+  pubblica:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v5
+      # Le prove sono già state fatte su main per questo stesso commit: qui si controlla l'esito, non si ripetono.
+      - name: Prove superate
+        run: |
+          for i in $(seq 100); do
+            esito=$(gh run list --workflow compila.yml --branch main --commit "$GITHUB_SHA" --limit 1 \
+              --json status,conclusion --jq '.[0] | "\(.status) \(.conclusion)"')
+            echo "Prove: $esito"
+            case "$esito" in
+              "completed success") exit 0 ;;
+              "completed "*) echo "::error::Le prove di questo commit non sono passate"; exit 1 ;;
+              "null null"|"") [ "$i" -lt 4 ] || { echo "::error::Nessuna prova su main per questo commit"; exit 1; } ;;
+            esac
+            sleep 15
+          done
+          exit 1
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: 21
+          cache: gradle
+      - name: APK firmato
+        env:
+          FIRMA_BASE64: ${{ secrets.FIRMA_BASE64 }}
+          FIRMA_PASSWORD: ${{ secrets.FIRMA_PASSWORD }}
+        run: |
+          export FIRMA_FILE="$RUNNER_TEMP/firma.p12"
+          echo "$FIRMA_BASE64" | base64 -d > "$FIRMA_FILE"
+          ./gradlew :app:assembleRelease "-Pversione=${GITHUB_REF_NAME#v}" --console=plain
+          rm "$FIRMA_FILE"
+          "$(ls -d "$ANDROID_HOME"/build-tools/* | tail -1)/apksigner" verify --print-certs app/build/outputs/apk/release/app-release.apk
+          mv app/build/outputs/apk/release/app-release.apk "biblioteca-$GITHUB_REF_NAME.apk"
+          gh release create "$GITHUB_REF_NAME" "biblioteca-$GITHUB_REF_NAME.apk" --title "Biblioteca $GITHUB_REF_NAME" --generate-notes
