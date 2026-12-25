@@ -113,7 +113,7 @@ fun SchermataElenco(m: Modello) {
                 }
                 val v = m.nuovaVersione
                 if (v == null) Versione(Modifier.align(Alignment.CenterHorizontally).padding(bottom = 4.dp))
-                else TextButton({ m.finestraAggiornamento = true }, Modifier.align(Alignment.CenterHorizontally)) {
+                else TextButton(m::installaAggiornamento, Modifier.align(Alignment.CenterHorizontally)) {
                     Text("Versione ${BuildConfig.VERSION_NAME} · passa alla ${v.nome.removePrefix("v")}",
                         style = MaterialTheme.typography.bodySmall)
                 }
@@ -138,8 +138,7 @@ private fun Avvisi(m: Modello) {
             Avviso("Questo telefono non è più collegato al catalogo", "Ricollega") { m.schermata = Schermata.CHIAVE }
         m.collegamento == Collegamento.ERRORE ->
             Avviso("I dati scaricati non si leggono: vedi l'ultima copia buona", "Riprova", m::sincronizza)
-        v != null && !m.rimandato ->
-            Avviso("C'è una nuova versione dell'app", "Aggiorna") { m.finestraAggiornamento = true }
+        v != null -> Avviso("È disponibile la versione ${v.nome.removePrefix("v")}", "Aggiorna", m::installaAggiornamento)
     }
 }
 
@@ -167,26 +166,16 @@ fun FinestraAggiornamento(m: Modello) {
             Text(when (fase) {
                 Fase.Proposta -> "Versione ${v.nome.removePrefix("v")}"
                 is Fase.Scarico -> "Scarico l'aggiornamento"
-                Fase.Installo -> "Installazione in corso"
-                is Fase.NonRiuscito -> "Installazione non completata"
+                is Fase.NonRiuscito -> "Aggiornamento non riuscito"
             })
         },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 when (fase) {
-                    Fase.Proposta -> {
-                        Text("1. L'app scarica l'aggiornamento.")
-                        Text("2. Il telefono può chiederti una conferma. Se propone di analizzare l'app, scegli di analizzarla: " +
-                            "di solito basta aspettare qualche secondo.")
-                        Text("3. Alla fine l'app si chiude: riaprila.")
-                    }
+                    Fase.Proposta -> Text("L'app la scarica, poi Android ti chiede di confermare l'installazione.")
                     is Fase.Scarico -> {
                         LinearProgressIndicator({ fase.percento / 100f }, Modifier.fillMaxWidth())
                         Text("${fase.percento}%")
-                    }
-                    Fase.Installo -> {
-                        LinearProgressIndicator(Modifier.fillMaxWidth())
-                        Text("Segui le richieste del telefono. Quando ha finito l'app si chiude: riaprila.")
                     }
                     is Fase.NonRiuscito -> Text(fase.perche)
                 }
@@ -196,11 +185,15 @@ fun FinestraAggiornamento(m: Modello) {
             when (fase) {
                 Fase.Proposta -> TextButton(m::installaAggiornamento) { Text("Aggiorna") }
                 is Fase.Scarico -> {}
-                else -> TextButton(m::installaAggiornamento) { Text("Riprova") }
+                is Fase.NonRiuscito -> TextButton(m::installaAggiornamento) { Text("Riprova") }
             }
         },
         dismissButton = {
-            TextButton(m::chiudiAggiornamento) { Text(if (fase == Fase.Proposta) "Non ora" else "Chiudi") }
+            TextButton(m::chiudiAggiornamento) { Text(when (fase) {
+                Fase.Proposta -> "Non ora"
+                is Fase.Scarico -> "Annulla"
+                is Fase.NonRiuscito -> "Chiudi"
+            }) }
         })
 }
 

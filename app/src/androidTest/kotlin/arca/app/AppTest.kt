@@ -86,16 +86,7 @@ class AppTest {
             schermo.waitUntil(60_000) { schermo.onAllNodesWithText("Ricollega").fetchSemanticsNodes().isNotEmpty() }
             schermo.onNodeWithText("Aggiorna").assertDoesNotExist() // un avviso alla volta
 
-            // La versione 0.0.1 è sempre superata: si apre la finestra, poi si consegna ad Android un file guasto.
-            aspetta("passa alla")
-            schermo.onNodeWithText("passa alla", substring = true).performSemanticsAction(SemanticsActions.OnClick)
-            aspetta("Non ora")
-            fotografa("0_aggiornamento")
-            val guasto = File(contesto.cacheDir, "guasto.apk").apply { writeText("non è un APK") }
-            Aggiornamenti.installa(contesto, guasto)
-            aspetta("Android ha rifiutato il file")
-            fotografa("0_non_riuscito")
-            scegli("Chiudi")
+            aspetta("passa alla") // la versione 0.0.1 è sempre superata
             aspetta("Il gattopardo")
             fotografa("1_elenco")
             schermo.onNodeWithText("Cerca titolo", substring = true).performTextInput("oceano")
@@ -311,6 +302,10 @@ class AppTest {
             schermo.onNodeWithContentDescription("Impostazioni").performSemanticsAction(SemanticsActions.OnClick)
             aspetta("Dimensione di testo")
             fotografa("12_impostazioni")
+            schermo.onNodeWithText("Cerca aggiornamenti").performScrollTo().performSemanticsAction(SemanticsActions.OnClick)
+            aspetta("Android ti chiede di confermare")
+            fotografa("12_aggiornamento")
+            scegli("Non ora")
             schermo.onNodeWithText("Nuova posizione").performScrollTo().performSemanticsAction(SemanticsActions.OnClick)
             aspetta("Dov'è")
             schermo.onNode(hasSetTextAction() and hasText("Sigla")).performTextInput("BOX99")

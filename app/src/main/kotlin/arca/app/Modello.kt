@@ -58,9 +58,6 @@ class Modello(app: Application) : AndroidViewModel(app) {
         private set
     var nuovaVersione by mutableStateOf<NuovaVersione?>(null)
         private set
-    /** "Non ora": l'avviso sparisce fino alla prossima apertura; resta il collegamento in fondo all'elenco. */
-    var rimandato by mutableStateOf(false)
-        private set
     var finestraAggiornamento by mutableStateOf(false)
 
     init {
@@ -409,27 +406,30 @@ class Modello(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    /** Scarica e poi passa la mano ad Android, a meno che nel frattempo non si sia annullato. */
     fun installaAggiornamento() {
         val v = nuovaVersione ?: return
+        finestraAggiornamento = true
         if (Aggiornamenti.fase is Fase.Scarico) return
         Aggiornamenti.fase = Fase.Scarico(0)
         viewModelScope.launch {
-            try {
-                withContext(Dispatchers.IO) {
-                    val apk = Aggiornamenti.scarica(getApplication(), v) { Aggiornamenti.fase = Fase.Scarico(it) }
-                    Aggiornamenti.installa(getApplication(), apk)
+            Aggiornamenti.fase = try {
+                val apk = withContext(Dispatchers.IO) {
+                    Aggiornamenti.scarica(getApplication(), v) { Aggiornamenti.fase = Fase.Scarico(it) }
                 }
+                if (finestraAggiornamento) Aggiornamenti.installa(getApplication(), apk)
+                finestraAggiornamento = false
+                Fase.Proposta
             } catch (e: IOException) {
-                Aggiornamenti.fase = Fase.NonRiuscito("Scaricamento interrotto: controlla la rete e riprova.")
+                Fase.NonRiuscito("Scaricamento interrotto: controlla la rete e riprova.")
             } catch (e: Exception) {
-                Aggiornamenti.fase = Fase.NonRiuscito("Android non ha accettato l'aggiornamento: ${e.message}")
+                Fase.NonRiuscito("Android non ha aperto l'installazione: ${e.message}")
             }
         }
     }
 
     fun chiudiAggiornamento() {
         finestraAggiornamento = false
-        rimandato = true
         if (Aggiornamenti.fase is Fase.NonRiuscito) Aggiornamenti.fase = Fase.Proposta
     }
 }
