@@ -9,6 +9,12 @@ quando() { adb shell dumpsys package $app | grep -m1 lastUpdateTime; }
 prima=$(quando)
 sleep 2
 adb shell am instrument -w -e aggiorna si -e class arca.app.AggiornaTest $app.test/androidx.test.runner.AndroidJUnitRunner || true
-dopo=$(quando)
-echo "prima: $prima - dopo: $dopo"
-[ "$prima" != "$dopo" ] || { echo "::error::L'app non si è aggiornata"; exit 1; }
+# Android chiude l'app prima di sostituirla: la data cambia qualche istante dopo.
+for i in $(seq 20); do
+  dopo=$(quando || true)
+  if [ -n "$dopo" ] && [ "$prima" != "$dopo" ]; then echo "Aggiornata: $prima -> $dopo"; exit 0; fi
+  sleep 2
+done
+adb logcat -d | grep -E 'AndroidRuntime|PackageInstaller|PackageManager|ActivityManager: Kill' | tail -60
+echo "::error::L'app non si è aggiornata"
+exit 1
