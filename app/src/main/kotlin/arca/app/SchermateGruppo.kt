@@ -1,6 +1,8 @@
 package arca.app
 
-import androidx.compose.foundation.clickable
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -22,33 +24,37 @@ import arca.core.*
 private fun esiti(m: Modello): Map<String, Esito> =
     remember(m.bozze, m.indice, m.libri) { if (m.pronto) valuta(m.bozze, m.indice) else emptyMap() }
 
-/** Tutti i libri scansionati, una riga ciascuno, da salvare insieme. */
+/** Tutti i libri scansionati, una riga ciascuno, da salvare insieme. Tenendo premuto se ne scelgono alcuni. */
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun SchermataGruppo(m: Modello) {
     val esiti = esiti(m)
     var spuntati by remember { mutableStateOf(emptySet<String>()) }
     val scelti = spuntati.filter { id -> m.bozze.any { it.id == id } }.toSet()
+    BackHandler(scelti.isNotEmpty()) { spuntati = emptySet() }
     val pronte = m.bozze.filter { esiti[it.id] is Esito.Pronto }
     val daVedere = m.bozze.size - pronte.size
     Column(Modifier.fillMaxSize()) {
-        Text("Da salvare: ${m.bozze.size}", Modifier.padding(16.dp, 12.dp), style = MaterialTheme.typography.titleLarge)
+        if (scelti.isEmpty())
+            Text("Da salvare: ${m.bozze.size}", Modifier.padding(16.dp, 12.dp), style = MaterialTheme.typography.titleLarge)
+        else Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text(if (scelti.size == 1) "1 scelto" else "${scelti.size} scelti", Modifier.weight(1f),
+                style = MaterialTheme.typography.titleLarge)
+            TextButton({ spuntati = m.bozze.map { it.id }.toSet() }) { Text("Tutti (${m.bozze.size})") }
+            TextButton({ spuntati = emptySet() }) { Text("Fine") }
+        }
         if (scelti.isEmpty()) SceltaPosizione(m, "Posizione per tutti", m.posizione, false) { m.scegliPosizione(it!!) }
         else {
             val comune = m.bozze.filter { it.id in scelti }.map { it.posizione }.distinct().singleOrNull()
             SceltaPosizione(m, if (scelti.size == 1) "Posizione per 1 libro scelto" else "Posizione per ${scelti.size} libri scelti",
                 comune, true) { p -> m.modifica(scelti) { it.copy(posizione = p) } }
-            Row(Modifier.padding(horizontal = 12.dp)) {
-                TextButton({ spuntati = emptySet() }) { Text("Fatto") }
-                TextButton({ m.togli(scelti) }) { Text("Togli dal gruppo") }
-            }
         }
         LazyColumn(Modifier.weight(1f)) {
             items(m.bozze, key = { it.id }) { b ->
                 val esito = esiti[b.id] ?: Esito.InCorso
+                fun cambia() { spuntati = if (b.id in scelti) scelti - b.id else scelti + b.id }
                 ListItem(
-                    leadingContent = {
-                        Checkbox(b.id in scelti, { spuntati = if (it) scelti + b.id else scelti - b.id })
-                    },
+                    leadingContent = if (scelti.isEmpty()) null else ({ Checkbox(b.id in scelti, { cambia() }) }),
                     headlineContent = { Text(titolo(b, esito)) },
                     supportingContent = {
                         Column {
@@ -60,23 +66,31 @@ fun SchermataGruppo(m: Modello) {
                             Destinazione(b, esito, m.posizione)
                         }
                     },
-                    modifier = Modifier.clickable { m.apri(b.id) })
+                    modifier = Modifier.combinedClickable(onLongClickLabel = "Scegli più libri", onLongClick = { cambia() }) {
+                        if (scelti.isEmpty()) m.apri(b.id) else cambia()
+                    })
                 HorizontalDivider()
             }
         }
-        if (daVedere > 0 && pronte.isNotEmpty()) Text(
-            if (daVedere == 1) "1 libro non è pronto e resta qui." else "$daVedere libri non sono pronti e restano qui.",
-            Modifier.padding(16.dp, 8.dp, 16.dp, 0.dp))
-        AvvisoAnnulla(m)
-        val stessa = pronte.all { it.posizione == null }
-        Button(m::salvaGruppo, Modifier.fillMaxWidth().padding(12.dp, 8.dp, 12.dp, 0.dp).heightIn(min = 56.dp),
-            enabled = pronte.isNotEmpty()) {
-            if (!m.pronto) Text("Un momento...") else Text("Salva " + (if (pronte.size == 1) "1 libro" else "${pronte.size} libri") +
-                if (stessa && pronte.isNotEmpty() && m.posizione != SENZA_POSTO) " in ${m.posizione}" else "")
-        }
-        Row(Modifier.padding(12.dp, 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            OutlinedButton({ m.schermata = Schermata.ELENCO }, Modifier.weight(1f)) { Text("Elenco") }
-            OutlinedButton({ m.schermata = Schermata.SCANSIONE }, Modifier.weight(1f)) { Text("Scansiona ancora") }
+        if (scelti.isNotEmpty()) {
+            OutlinedButton({ m.togli(scelti) }, Modifier.fillMaxWidth().padding(12.dp).heightIn(min = 56.dp)) {
+                Text("Togli dalla lista")
+            }
+        } else {
+            if (daVedere > 0 && pronte.isNotEmpty()) Text(
+                if (daVedere == 1) "1 libro non è pronto e resta qui." else "$daVedere libri non sono pronti e restano qui.",
+                Modifier.padding(16.dp, 8.dp, 16.dp, 0.dp))
+            AvvisoAnnulla(m)
+            val stessa = pronte.all { it.posizione == null }
+            Button(m::salvaGruppo, Modifier.fillMaxWidth().padding(12.dp, 8.dp, 12.dp, 0.dp).heightIn(min = 56.dp),
+                enabled = pronte.isNotEmpty()) {
+                if (!m.pronto) Text("Un momento...") else Text("Salva " + (if (pronte.size == 1) "1 libro" else "${pronte.size} libri") +
+                    if (stessa && pronte.isNotEmpty() && m.posizione != SENZA_POSTO) " in ${m.posizione}" else "")
+            }
+            Row(Modifier.padding(12.dp, 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedButton({ m.schermata = Schermata.ELENCO }, Modifier.weight(1f)) { Text("Indietro") }
+                OutlinedButton({ m.schermata = Schermata.SCANSIONE }, Modifier.weight(1f)) { Text("Scansiona ancora") }
+            }
         }
     }
 }
@@ -176,7 +190,7 @@ fun SchermataLibro(m: Modello) {
                 }
                 Esito.InCorso -> Text("Cerco i dati...")
                 Esito.SenzaTitolo -> if (b.stato == Stato.SENZA_RETE) {
-                    Text("I cataloghi non rispondono. Puoi lasciarlo nel gruppo e riprovare, o scrivere tu i dati.")
+                    Text("I cataloghi non rispondono. Puoi lasciarlo nella lista e riprovare, o scrivere tu i dati.")
                     OutlinedButton(m::cercaBozze) { Text("Riprova ora") }
                 } else if (b.isbn.isNotEmpty()) Text("Non trovato nei cataloghi: scrivi tu i dati. Basta il titolo.")
                 else Text("Basta il titolo, il resto è facoltativo.")
@@ -192,10 +206,10 @@ fun SchermataLibro(m: Modello) {
             }
             SceltaPosizione(m, "Posizione", b.posizione, true, Modifier) { p -> m.modifica(b.id) { it.copy(posizione = p) } }
             Destinazione(b, esito, m.posizione)
-            TextButton({ m.togli(setOf(b.id)) }) { Text("Togli dal gruppo") }
+            TextButton({ m.togli(setOf(b.id)) }) { Text("Togli dalla lista") }
         }
         Button({ m.schermata = Schermata.GRUPPO }, Modifier.fillMaxWidth().padding(12.dp).heightIn(min = 52.dp)) {
-            Text("Torna al gruppo")
+            Text("Torna alla lista")
         }
     }
 }
@@ -228,8 +242,8 @@ fun SceltaPosizione(m: Modello, titolo: String, valore: String?, comeGruppo: Boo
     Column(dove) {
         Text("$titolo: $attuale", fontWeight = FontWeight.Bold)
         FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            Menu(if (valore == null) "Come il gruppo" else luogo, buildList {
-                if (comeGruppo) add("Come il gruppo" to { scegli(null) })
+            Menu(if (valore == null) "Come la lista" else luogo, buildList {
+                if (comeGruppo) add("Come la lista" to { scegli(null) })
                 luoghi.forEach { p -> add("${p.sigla} – ${p.descrizione}" to { componi(p.sigla, "", "") }) }
                 add("Nuova posizione..." to { nuova = true })
             })

@@ -70,7 +70,6 @@ fun SchermataElenco(m: Modello) {
                 else -> "${trovati.size} trovati su ${m.libri.size}"
             }, Modifier.weight(1f), style = MaterialTheme.typography.labelLarge)
             if (scelti == null) {
-                TextButton({ m.scelti = emptySet() }) { Text("Scegli") }
                 TextButton(m::sincronizza, enabled = !m.sincronizzo) { Text("Sincronizza") }
             } else {
                 TextButton({ m.scelti = scelti + trovati.map { it.id } }) { Text("Tutti (${trovati.size})") }
@@ -84,14 +83,14 @@ fun SchermataElenco(m: Modello) {
             items(trovati, key = { it.id }) { l ->
                 fun cambia() {
                     val s = m.scelti ?: emptySet()
-                    m.scelti = if (l.id in s) s - l.id else s + l.id
+                    m.scelti = (if (l.id in s) s - l.id else s + l.id).ifEmpty { null } // tolto l'ultimo, si esce
                 }
                 ListItem(
                     leadingContent = if (scelti == null) null else ({ Checkbox(l.id in scelti, { cambia() }) }),
                     headlineContent = { Text(l.titolo) },
                     supportingContent = { Text(listOf(l.autore, l.editore).filter { it.isNotEmpty() }.joinToString(" · ")) },
                     trailingContent = { Text(l.posizione, fontWeight = FontWeight.Bold) },
-                    modifier = Modifier.combinedClickable(onLongClick = { cambia() }) {
+                    modifier = Modifier.combinedClickable(onLongClickLabel = "Scegli più libri", onLongClick = { cambia() }) {
                         if (scelti == null) m.apriLibro(l.id) else cambia()
                     })
                 HorizontalDivider()

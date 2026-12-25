@@ -57,6 +57,9 @@ class AppTest {
         schermo.onNodeWithText(testo).performSemanticsAction(SemanticsActions.OnClick)
     }
 
+    private fun tieniPremuto(testo: String) =
+        schermo.onNodeWithText(testo).performSemanticsAction(SemanticsActions.OnLongClick)
+
     @Test fun elencoRicercaEScansione() {
         val dati = File(contesto.filesDir, "dati").apply { mkdirs() }
         File(dati, "libri.csv").writeText(Csv.libri(listOf(
@@ -158,7 +161,7 @@ class AppTest {
             aspetta("Basta il titolo")
             schermo.onNode(hasSetTextAction() and hasText("Titolo")).performTextInput("Almanacco del nonno")
             fotografa("3_senza_isbn")
-            schermo.onNodeWithText("Torna al gruppo").performClick()
+            schermo.onNodeWithText("Torna alla lista").performClick()
             aspetta("Da salvare: 3")
             aspetta("Resta in M/3")
             aspetta("Lo metto in NC")
@@ -180,7 +183,7 @@ class AppTest {
                 schermo.onNodeWithText("Sì: Oceano mare", substring = true).performScrollTo().performClick()
             }
             aspetta("È questo, già in catalogo senza ISBN")
-            schermo.onNodeWithText("Torna al gruppo").performClick()
+            schermo.onNodeWithText("Torna alla lista").performClick()
 
             // Posizione nuova per tutti, diversa per il primo della lista (l'almanacco).
             aspetta("Da salvare: 3")
@@ -192,15 +195,16 @@ class AppTest {
             aspetta("Ora è in M/3")
             aspetta("Ora è in NC")
             aspetta("Lo sposto in SO")
-            schermo.onAllNodes(isToggleable())[0].performClick()
+            assertEquals(0, schermo.onAllNodes(isToggleable()).fetchSemanticsNodes().size) // caselle solo tenendo premuto
+            tieniPremuto("Almanacco del nonno")
             aspetta("Posizione per 1 libro scelto")
-            schermo.onNodeWithText("Come il gruppo ▾").performClick()
+            schermo.onNodeWithText("Come la lista ▾").performClick()
             scegli("S – salone")
             schermo.onNodeWithText("Ripiano ▾").performClick()
             scegli("2 – secondo ripiano")
             aspetta("Lo metto in S2")
             fotografa("5_gruppo")
-            schermo.onNodeWithText("Fatto").performClick()
+            schermo.onNodeWithText("Fine").performClick()
             schermo.onNodeWithText("Salva 3 libri").performClick()
 
             aspetta("Salvati 3 libri")
@@ -223,11 +227,12 @@ class AppTest {
             fotografa("7_annullato")
 
             // Elenco: filtro, scelta di più libri, spostamento, eliminazione, modifica, ordine.
-            schermo.onNodeWithText("Elenco").performClick()
+            schermo.onNodeWithText("Indietro").performClick()
             schermo.onNodeWithText("Cerca titolo", substring = true).performTextInput("zibaldone")
             schermo.onNode(hasSetTextAction()).performImeAction()
             aspetta("1500 trovati su 1503")
-            schermo.onNodeWithText("Scegli").performClick()
+            tieniPremuto("Zibaldone di pensieri, volume 1")
+            aspetta("1 scelto")
             schermo.onNodeWithText("Tutti (1500)").performClick()
             aspetta("1500 scelti")
             schermo.onAllNodes(isToggleable())[0].performClick()
@@ -247,7 +252,7 @@ class AppTest {
             aspetta("2 trovati su 1503")
             aspetta("Continua: 3 libri da salvare")
             fotografa("9_filtro")
-            schermo.onNodeWithText("Scegli").performClick()
+            tieniPremuto("Oceano mare")
             schermo.onNodeWithText("Tutti (2)").performClick()
             schermo.onNodeWithText("Elimina").performClick()
             aspetta("Eliminare 2 libri?")

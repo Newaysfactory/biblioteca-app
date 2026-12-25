@@ -267,7 +267,7 @@ class Modello(app: Application) : AndroidViewModel(app) {
     fun scansionati(isbn: List<String>): Int {
         val nuovi = isbn.distinct().filter { i -> bozze.none { it.id == i } }
         avviso = when {
-            nuovi.isEmpty() -> "Già nel gruppo"
+            nuovi.isEmpty() -> "Già nella lista"
             nuovi.size == 1 -> null
             else -> "Aggiunti ${nuovi.size} libri"
         }

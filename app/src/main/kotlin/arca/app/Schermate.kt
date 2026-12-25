@@ -69,7 +69,7 @@ fun SchermataScansione(m: Modello) {
             Modifier.padding(16.dp, 12.dp), style = MaterialTheme.typography.titleMedium)
         if (m.piuLibri) Text("1. Metti i libri uno accanto all'altro, con i codici a barre in vista.\n" +
             "2. Inquadrali tutti da vicino e tocca Scatta.\n" +
-            "3. Controlla quali codici sono stati letti e aggiungi i libri al gruppo.",
+            "3. Controlla quali codici sono stati letti e aggiungi i libri alla lista.",
             Modifier.padding(start = 16.dp, end = 16.dp, bottom = 12.dp), style = MaterialTheme.typography.bodyMedium)
         Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
             when {
@@ -85,7 +85,7 @@ fun SchermataScansione(m: Modello) {
         if (!m.piuLibri) {
             val ultima = m.bozze.firstOrNull()
             Text(m.avviso ?: when {
-                ultima == null -> "Nessun libro nel gruppo"
+                ultima == null -> "Nessun libro nella lista"
                 ultima.titolo.isNotBlank() -> "✓ ${ultima.titolo}"
                 ultima.stato == Stato.CERCO -> "✓ ${ultima.isbn}, cerco i dati..."
                 else -> "✓ ${ultima.isbn}"
