@@ -64,14 +64,11 @@ fun SchermataElenco(m: Modello) {
                 }, Modifier.weight(1f))
         }
         Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-            Column(Modifier.weight(1f)) {
-                Text(when {
-                    scelti != null -> if (scelti.size == 1) "1 scelto" else "${scelti.size} scelti"
-                    m.testo.isBlank() && m.filtro == null -> "${m.libri.size} libri"
-                    else -> "${trovati.size} trovati su ${m.libri.size}"
-                }, style = MaterialTheme.typography.labelLarge)
-                if (scelti == null) Text(statoDati(m), style = MaterialTheme.typography.bodySmall)
-            }
+            Text(when {
+                scelti != null -> if (scelti.size == 1) "1 scelto" else "${scelti.size} scelti"
+                m.testo.isBlank() && m.filtro == null -> "${m.libri.size} libri"
+                else -> "${trovati.size} trovati su ${m.libri.size}"
+            }, Modifier.weight(1f), style = MaterialTheme.typography.labelLarge)
             if (scelti == null) {
                 TextButton({ m.scelti = emptySet() }) { Text("Scegli") }
                 TextButton(m::sincronizza, enabled = !m.sincronizzo) { Text("Sincronizza") }
@@ -80,6 +77,8 @@ fun SchermataElenco(m: Modello) {
                 TextButton({ m.scelti = null }) { Text("Fine") }
             }
         }
+        if (scelti == null) Text(statoDati(m), Modifier.padding(start = 16.dp, end = 16.dp, bottom = 6.dp),
+            style = MaterialTheme.typography.bodySmall)
         if (m.indice.libri.isEmpty() && m.libri.isNotEmpty()) LinearProgressIndicator(Modifier.fillMaxWidth())
         LazyColumn(Modifier.weight(1f), m.scorrimento) {
             items(trovati, key = { it.id }) { l ->
