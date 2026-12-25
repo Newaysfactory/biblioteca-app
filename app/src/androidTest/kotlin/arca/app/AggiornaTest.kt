@@ -1,6 +1,6 @@
 package arca.app
 
-import android.accessibilityservice.AccessibilityServiceInfo
+import android.graphics.Rect
 import android.os.SystemClock
 import android.view.accessibility.AccessibilityNodeInfo
 import androidx.test.core.app.ActivityScenario
@@ -21,7 +21,6 @@ class AggiornaTest {
         val apk = File(contesto.cacheDir, "aggiornamenti/prova.apk")
         File(contesto.applicationInfo.sourceDir).copyTo(apk, overwrite = true)
         val schermo = strumenti.uiAutomation
-        schermo.serviceInfo = schermo.serviceInfo.apply { flags = flags or AccessibilityServiceInfo.FLAG_REPORT_VIEW_IDS }
         ActivityScenario.launch(MainActivity::class.java).use {
             Aggiornamenti.installa(contesto, apk)
             val fine = SystemClock.elapsedRealtime() + 60_000
@@ -29,10 +28,16 @@ class AggiornaTest {
             while (SystemClock.elapsedRealtime() < fine) {
                 val finestra = schermo.rootInActiveWindow
                 if (finestra != null && finestra.packageName != contesto.packageName) {
-                    visto = "${finestra.packageName}: ${testi(finestra)}"
-                    // Il pulsante di conferma della finestra di Android, qualunque sia la lingua.
-                    finestra.findAccessibilityNodeInfosByViewId("android:id/button1")
-                        .firstOrNull { it.isEnabled && it.isVisibleToUser }?.performAction(AccessibilityNodeInfo.ACTION_CLICK)
+                    val nodi = nodi(finestra)
+                    visto = "${finestra.packageName}: " + nodi.filter { it.text != null }
+                        .map { "${it.text} ${it.className} attivo=${it.isEnabled} toccabile=${it.isClickable}" }
+                    // Un tocco vero, come quello dell'utente. L'emulatore è in inglese.
+                    nodi.firstOrNull { it.isClickable && it.isEnabled && it.text?.toString()?.lowercase() in setOf("update", "install") }
+                        ?.let { n ->
+                            val r = Rect().also(n::getBoundsInScreen)
+                            schermo.executeShellCommand("input tap ${r.centerX()} ${r.centerY()}").close()
+                            Thread.sleep(4000)
+                        }
                 }
                 Thread.sleep(1000)
             }
@@ -40,6 +45,6 @@ class AggiornaTest {
         }
     }
 
-    private fun testi(n: AccessibilityNodeInfo): List<String> =
-        listOfNotNull(n.text?.toString()) + (0 until n.childCount).mapNotNull(n::getChild).flatMap(::testi)
+    private fun nodi(n: AccessibilityNodeInfo): List<AccessibilityNodeInfo> =
+        listOf(n) + (0 until n.childCount).mapNotNull(n::getChild).flatMap(::nodi)
 }
