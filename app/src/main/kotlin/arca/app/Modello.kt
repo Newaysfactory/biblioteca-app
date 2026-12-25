@@ -84,10 +84,16 @@ class Modello(app: Application) : AndroidViewModel(app) {
             }
         }
         viewModelScope.launch {
-            nuovaVersione = try {
-                withContext(Dispatchers.IO) { Aggiornamenti.cerca() }
-            } catch (e: Exception) {
-                null // si riprova alla prossima apertura
+            var versioneCercata = false
+            while (true) { // quando torna la rete l'app si rimette in pari da sola
+                if (servizi.reteDisponibile()) {
+                    if (!versioneCercata) try {
+                        nuovaVersione = withContext(Dispatchers.IO) { Aggiornamenti.cerca() }
+                        versioneCercata = true
+                    } catch (_: Exception) { } // si riprova al prossimo giro
+                    if (collegamento == Collegamento.SENZA_RETE) sincronizza()
+                }
+                delay(15_000)
             }
         }
     }

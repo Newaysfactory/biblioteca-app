@@ -1,6 +1,8 @@
 package arca.app
 
 import android.content.Context
+import android.net.ConnectivityManager
+import android.net.NetworkCapabilities
 import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
 import android.util.Base64
@@ -38,6 +40,11 @@ class Servizi private constructor(private val contesto: Context) {
             .setConstraints(Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build())
             .build()
         WorkManager.getInstance(contesto).enqueueUniqueWork("invio", ExistingWorkPolicy.REPLACE, lavoro)
+    }
+
+    fun reteDisponibile(): Boolean {
+        val reti = contesto.getSystemService(ConnectivityManager::class.java)
+        return reti.getNetworkCapabilities(reti.activeNetwork)?.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED) == true
     }
 
     /** Come sta andando l'invio in secondo piano; null se non ce n'è mai stato uno. */
