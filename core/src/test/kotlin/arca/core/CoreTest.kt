@@ -60,9 +60,9 @@ class CoreTest {
             Libro("2", titolo = "La tregua", autore = "Levi Primo"),
             Libro("3", titolo = "Il teatro e il suo doppio", autore = "Artaud Antonin"),
             Libro("4", titolo = "Se questo è un uomo", autore = "Levi Primo", isbn = "9788806219352"))
-        assertEquals(listOf("1"), Indice(l).simili("Se questo e un uomo: romanzo", "Levi Primo").map { it.id })
-        assertEquals(emptyList(), Indice(l).simili("Il teatro e il suo doppio", "Rossi Mario").map { it.id })
-        assertEquals(listOf("3"), Indice(l).simili("Il teatro e il suo doppio", "").map { it.id })
+        assertEquals(listOf("1"), trova(l, "Se questo e un uomo: romanzo", "Levi Primo"))
+        assertEquals(emptyList(), trova(l, "Il teatro e il suo doppio", "Rossi Mario"))
+        assertEquals(listOf("3"), trova(l, "Il teatro e il suo doppio", ""))
     }
 
     @Test fun ricerca() {
@@ -80,24 +80,35 @@ class CoreTest {
 
     /** Imita GitHub: accetta la scrittura solo con lo sha attuale. */
     private class FintoGitHub(var libri: String) : AutoCloseable {
+        var posizioni = LEGENDA
+        var versionePosizioni = 1
         var versione = 1
         var scritture = 0
+        val messaggi = mutableListOf<String>()
         var primaDiScrivere: () -> Unit = {}
         var codice = 0
         var perdiRisposta = false
         val server: HttpServer = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0).apply {
             createContext("/") { x ->
                 val pos = x.requestURI.path.endsWith("posizioni.csv")
+                val attuale = if (pos) versionePosizioni else versione
                 val (stato, corpo) = when {
                     codice != 0 -> codice to "{}"
-                    x.requestMethod == "GET" -> 200 to JSONObject().put("encoding", "base64").put("sha", "$versione")
+                    x.requestMethod == "GET" -> 200 to JSONObject().put("encoding", "base64").put("sha", "$attuale")
                         .put("content", Base64.getMimeEncoder().encodeToString(
-                            (if (pos) "sigla,descrizione,tipo\nNC,non collocato,luogo\n" else libri).toByteArray())).toString()
+                            (if (pos) posizioni else libri).toByteArray())).toString()
                     else -> {
-                        primaDiScrivere()
+                        if (!pos) primaDiScrivere()
                         val j = JSONObject(x.requestBody.readBytes().toString(Charsets.UTF_8))
-                        if (j.getString("sha") != "$versione") 409 to "{}" else {
-                            libri = String(Base64.getDecoder().decode(j.getString("content")))
+                        val testo = String(Base64.getDecoder().decode(j.getString("content")))
+                        messaggi += j.getString("message")
+                        if (j.getString("sha") != "${if (pos) versionePosizioni else versione}") 409 to "{}"
+                        else if (pos) {
+                            posizioni = testo
+                            versionePosizioni++
+                            200 to """{"content":{"sha":"$versionePosizioni"}}"""
+                        } else {
+                            libri = testo
                             versione++; scritture++
                             if (perdiRisposta) { perdiRisposta = false; 502 to "{}" }
                             else 200 to """{"content":{"sha":"$versione"}}"""
@@ -122,8 +133,8 @@ class CoreTest {
         Biblioteca(dir) { g.archivio }.sincronizza()
         g.codice = 503
         val b = Biblioteca(dir) { g.archivio }
-        b.registra(Operazione.Aggiungi(nuovo))
-        b.registra(Operazione.Completa("L0001", "9788804668237", "M1", "2026-12-24"))
+        b.registra(listOf(Operazione.Aggiungi(nuovo)))
+        b.registra(listOf(Operazione.Modifica("L0001", mapOf("isbn" to "9788804668237", "posizione" to "M1"))))
         assertFailsWith<IOException> { b.sincronizza() }
         g.codice = 0
         val riavviata = Biblioteca(dir) { g.archivio }
@@ -141,7 +152,7 @@ class CoreTest {
 
     @Test fun `file cambiato durante l'invio`() = FintoGitHub(python).use { g ->
         val b = Biblioteca(cartella()) { g.archivio }
-        b.registra(Operazione.Aggiungi(nuovo))
+        b.registra(listOf(Operazione.Aggiungi(nuovo)))
         g.primaDiScrivere = {
             g.primaDiScrivere = {}
             g.libri = Csv.libri(Csv.libri(g.libri) + Libro("Laltro", titolo = "Altro"))
@@ -154,7 +165,7 @@ class CoreTest {
 
     @Test fun `risposta persa non crea doppioni`() = FintoGitHub(python).use { g ->
         val b = Biblioteca(cartella()) { g.archivio }
-        b.registra(Operazione.Aggiungi(nuovo))
+        b.registra(listOf(Operazione.Aggiungi(nuovo)))
         g.perdiRisposta = true
         assertFailsWith<IOException> { b.sincronizza() }
         b.sincronizza()
@@ -167,5 +178,135 @@ class CoreTest {
         assertFailsWith<ErroreAccesso> { Biblioteca(cartella()) { g.archivio }.sincronizza() }
         assertFailsWith<ErroreAccesso> { Biblioteca(cartella()) { null }.sincronizza() }
         Unit
+    }
+
+    // --- Gruppo di libri scansionati
+
+    /** "sicuro 1", "dubbio 1,2" oppure "nessuno". */
+    private fun abbina(l: List<Libro>, titolo: String, autore: String, editore: String = "") =
+        when (val r = Indice(l).abbina(titolo, autore, editore)) {
+            is Abbinamento.Sicuro -> "sicuro " + r.libro.id
+            is Abbinamento.Dubbio -> "dubbio " + r.candidati.joinToString(",") { it.id }
+            Abbinamento.Nessuno -> "nessuno"
+        }
+
+    private fun trova(l: List<Libro>, titolo: String, autore: String) =
+        abbina(l, titolo, autore).substringAfter(" ", "").split(",").filter { it.isNotEmpty() }
+
+    private val catalogo = listOf(
+        Libro("1", titolo = "La mossa del cavallo", autore = "Camilleri Andrea", editore = "Sellerio", posizione = "M1"),
+        Libro("2", titolo = "La mossa del cavallo", autore = "Camilleri Andrea", editore = "Superpocket", posizione = "CA"),
+        Libro("3", titolo = "Il nome della rosa", autore = "Eco Umberto", editore = "Bompiani", posizione = "NC"),
+        Libro("4", titolo = "Oceano mare", autore = "Baricco Alessandro", editore = "", posizione = "S2"),
+        Libro("5", titolo = "Alla ricerca del tempo perduto", autore = "Proust Marcel", editore = "Mondadori (I Meridiani)"),
+        Libro("6", titolo = "Alla ricerca del tempo perduto", autore = "Proust Marcel", editore = "Mondadori (I Meridiani)"),
+        Libro("7", titolo = "1984", autore = "Orwell George", editore = "Oscar Mondadori", posizione = "M/3", isbn = "9788804668237"))
+
+    @Test fun `associa da solo solo con lo stesso editore`() {
+        assertEquals("sicuro 1", abbina(catalogo, "La mossa del cavallo", "Camilleri Andrea", "Sellerio editore"))
+        assertEquals("sicuro 2", abbina(catalogo, "La mossa del cavallo: romanzo", "Camilleri Andrea", "Superpocket"))
+        assertEquals("dubbio 1,2", abbina(catalogo, "La mossa del cavallo", "Camilleri Andrea", "Mondolibri"))
+        assertEquals("dubbio 1,2", abbina(catalogo, "La mossa del cavallo", "Camilleri Andrea"))
+        assertEquals("dubbio 3", abbina(catalogo, "Il nome della rosa", "Eco Umberto", "Gruppo editoriale L'Espresso"))
+        assertEquals("sicuro 4", abbina(catalogo, "Oceano mare", "Baricco Alessandro", "Feltrinelli"))
+        assertEquals("dubbio 5,6", abbina(catalogo, "Alla ricerca del tempo perduto", "Proust Marcel", "A. Mondadori"))
+        assertEquals("dubbio 5,6", abbina(catalogo, "Alla ricerca del tempo perduto. 2", "Proust Marcel", "A. Mondadori"))
+        assertEquals("nessuno", abbina(catalogo, "Pastorale americana", "Roth Philip", "Einaudi"))
+        assertEquals("dubbio 3", abbina(catalogo, "1: Il nome della rosa", "Eco Umberto", "Bompiani"))
+        assertEquals("sicuro 9", abbina(listOf(Libro("9", titolo = "Uno", autore = "Bach Richard")), "Uno", "Bach Richard", "Rizzoli"))
+        // Autore ignoto: decide l'utente.
+        assertEquals("dubbio 3", abbina(catalogo, "Il nome della rosa", "", "Bompiani"))
+        // Volumi diversi della stessa opera.
+        val volumi = listOf(Libro("8", titolo = "Harry Potter. La pietra filosofale", autore = "Rowling J.K.", editore = "Salani"))
+        assertEquals("dubbio 8", abbina(volumi, "Harry Potter. Il calice di fuoco", "Rowling J.K.", "Salani"))
+    }
+
+    private fun bozza(isbn: String, titolo: String, autore: String, editore: String, posizione: String? = null,
+                      scelta: String? = null) =
+        Bozza(isbn, isbn, titolo, autore, editore, stato = Stato.TROVATO, posizione = posizione, scelta = scelta)
+
+    @Test fun `salvataggio di un gruppo e annullamento`() {
+        val gruppo = listOf(
+            bozza("a", "Pastorale americana", "Roth Philip", "Einaudi"),
+            bozza("b", "La mossa del cavallo", "Camilleri Andrea", "Sellerio"),
+            bozza("9788804668237", "1984", "Orwell George", "Mondadori", posizione = "S1"),
+            bozza("c", "Il nome della rosa", "Eco Umberto", "Mondolibri"),
+            bozza("d", "", "", ""),
+            Bozza("e", "e"))
+        val esiti = valuta(gruppo, Indice(catalogo))
+        assertEquals(listOf("Nuovo", "Associato", "Presente", "Dubbio", "SenzaTitolo", "InCorso"),
+            gruppo.map { esiti.getValue(it.id)::class.simpleName })
+        val ops = operazioni(gruppo, esiti, "P2", "2026-12-25")
+        val dopo = ops.fold(catalogo) { l, op -> op.applica(l) }
+        assertEquals(catalogo.size + 1, dopo.size)
+        assertEquals("a" to "P2", dopo.last().isbn to dopo.last().posizione)
+        assertEquals("b" to "P2", dopo[0].isbn to dopo[0].posizione)
+        assertEquals("S1", dopo[6].posizione)
+        assertEquals(catalogo.subList(1, 6), dopo.subList(1, 6))
+        val contrarie = Operazione.contrarie(ops, catalogo)
+        assertEquals(catalogo, contrarie.fold(dopo) { l, op -> op.applica(l) })
+        // Rifare tutta la coda (risposta di GitHub persa) dà lo stesso risultato.
+        assertEquals(catalogo, (ops + contrarie).fold(catalogo) { l, op -> op.applica(l) })
+        assertEquals(dopo, ops.map { Operazione.da(it.json()) }.fold(dopo) { l, op -> op.applica(l) })
+    }
+
+    @Test fun `scelte dell'utente nel gruppo`() {
+        val i = Indice(catalogo)
+        fun uno(b: Bozza) = valuta(listOf(b), i).getValue(b.id)
+        // Un'altra copia di un libro già presente.
+        assertEquals(Esito.Nuovo, uno(bozza("9788804668237", "1984", "Orwell George", "Mondadori", scelta = Bozza.NUOVO)))
+        assertEquals(Esito.Associato(catalogo[2]), uno(bozza("x", "Il nome della rosa", "Eco Umberto", "Altro", scelta = "3")))
+        // Due edizioni scansionate insieme non finiscono sullo stesso libro.
+        val due = listOf(bozza("x", "Oceano mare", "Baricco Alessandro", "Rizzoli"), bozza("y", "Oceano mare", "Baricco Alessandro", "Bur"))
+        assertEquals(listOf(Esito.Associato(catalogo[3]), Esito.Nuovo), valuta(due, i).values.toList())
+        // Senza ISBN: avvisa anche se il libro in catalogo l'ISBN ce l'ha.
+        val aMano = Bozza("m", titolo = "1984", autore = "Orwell", stato = Stato.A_MANO)
+        assertEquals(Esito.Dubbio(listOf(catalogo[6])), uno(aMano))
+        assertEquals(Esito.Nuovo, uno(aMano.copy(titolo = "Libro antico")))
+    }
+
+    @Test fun `senza posizione scelta i libri in catalogo restano dove sono`() {
+        val b = bozza("9788804668237", "", "", "")
+        val esiti = valuta(listOf(b), Indice(catalogo))
+        assertEquals("M/3", posizioneFinale(b, esiti.getValue(b.id), SENZA_POSTO))
+        assertEquals(emptyList(), operazioni(listOf(b), esiti, SENZA_POSTO, "2026-12-25"))
+        assertEquals(emptyList(), operazioni(listOf(b), esiti, "M/3", "2026-12-25"))
+    }
+
+    @Test fun `bozze salvate e rilette`() {
+        for (b in listOf(bozza("x", "T", "A", "E", "S1", ""), Bozza("m", titolo = "T", stato = Stato.A_MANO)))
+            assertEquals(b, Bozza.da(JSONObject(b.json().toString())))
+        val vecchia = """{"isbn":"9788804668237","titolo":"","autore":"","editore":"","categoria":"","stato":"CERCO"}"""
+        assertEquals(Bozza("9788804668237", "9788804668237"), Bozza.da(JSONObject(vecchia)))
+    }
+
+    @Test fun `coda scritta dalla versione precedente`() {
+        val j = JSONObject("""{"tipo":"completa","id":"3","isbn":"x","posizione":"","data":"2026-12-24"}""")
+        val l = Operazione.da(j).applica(catalogo)[2]
+        assertEquals(Triple("x", "NC", "2026-12-24"), Triple(l.isbn, l.posizione, l.modificatoIl))
+    }
+
+    @Test fun `posizione nuova inviata prima dei libri`() = FintoGitHub(python).use { g ->
+        val b = Biblioteca(cartella()) { g.archivio }
+        val soffitta = Posizione("SO", "soffitta, a destra", "luogo")
+        b.registra(listOf(Operazione.NuovaPosizione(soffitta), Operazione.Aggiungi(nuovo.copy(posizione = "SO"))))
+        assertEquals(soffitta, b.posizioni.last())
+        b.sincronizza()
+        assertEquals(LEGENDA + "SO,\"soffitta, a destra\",luogo\n", g.posizioni)
+        assertEquals("SO", Csv.libri(g.libri).last().posizione)
+        assertEquals("App: 1 aggiunti, 1 posizioni nuove", g.messaggi.first())
+        b.sincronizza()
+        assertEquals(2, g.messaggi.size)
+        assertEquals(0, b.inAttesa)
+    }
+
+    @Test fun `sigle nuove che si confondono`() {
+        val p = Csv.posizioni(LEGENDA + "M,Studio,luogo\nBOX22,scatola,luogo\n1,primo,ripiano\n/,seconda,fila\n")
+        for (s in listOf("SO", "BOX23", "M22", "cantina")) assertNull(problemaSigla(s, p), s)
+        for (s in listOf("", "m", "M1", "nc", "box22", "A/B", "1A", "a b")) assertNotNull(problemaSigla(s, p), s)
+    }
+
+    private companion object {
+        const val LEGENDA = "sigla,descrizione,tipo\nNC,non collocato,luogo\n"
     }
 }

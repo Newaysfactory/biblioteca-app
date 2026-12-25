@@ -1,0 +1,240 @@
+package arca.app
+
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import arca.core.*
+
+@Composable
+private fun esiti(m: Modello): Map<String, Esito> =
+    remember(m.bozze, m.indice, m.libri) { if (m.pronto) valuta(m.bozze, m.indice) else emptyMap() }
+
+/** Tutti i libri scansionati, una riga ciascuno, da salvare insieme. */
+@Composable
+fun SchermataGruppo(m: Modello) {
+    val esiti = esiti(m)
+    var spuntati by remember { mutableStateOf(emptySet<String>()) }
+    val scelti = spuntati.filter { id -> m.bozze.any { it.id == id } }.toSet()
+    val pronte = m.bozze.filter { esiti[it.id] is Esito.Pronto }
+    val daVedere = m.bozze.size - pronte.size
+    Column(Modifier.fillMaxSize()) {
+        AvvisoAnnulla(m)
+        Text("Da salvare: ${m.bozze.size}", Modifier.padding(16.dp, 12.dp), style = MaterialTheme.typography.titleLarge)
+        if (scelti.isEmpty()) SceltaPosizione(m, "Posizione per tutti", m.posizione, false) { m.scegliPosizione(it!!) }
+        else {
+            val comune = m.bozze.filter { it.id in scelti }.map { it.posizione }.distinct().singleOrNull()
+            SceltaPosizione(m, if (scelti.size == 1) "Posizione per 1 libro scelto" else "Posizione per ${scelti.size} libri scelti",
+                comune, true) { p -> m.modifica(scelti) { it.copy(posizione = p) } }
+            Row(Modifier.padding(horizontal = 12.dp)) {
+                TextButton({ spuntati = emptySet() }) { Text("Fatto") }
+                TextButton({ m.togli(scelti) }) { Text("Togli dal gruppo") }
+            }
+        }
+        LazyColumn(Modifier.weight(1f)) {
+            items(m.bozze, key = { it.id }) { b ->
+                val esito = esiti[b.id] ?: Esito.InCorso
+                ListItem(
+                    leadingContent = {
+                        Checkbox(b.id in scelti, { spuntati = if (it) scelti + b.id else scelti - b.id })
+                    },
+                    headlineContent = { Text(titolo(b, esito)) },
+                    supportingContent = {
+                        Column {
+                            val sotto = listOf(b.autore, b.editore).filter { it.isNotBlank() }.joinToString(" · ")
+                            if (sotto.isNotEmpty()) Text(sotto)
+                            Text(descrivi(b, esito, m.posizione), fontWeight = FontWeight.Bold,
+                                color = if (esito is Esito.Pronto || esito is Esito.InCorso) MaterialTheme.colorScheme.primary
+                                    else MaterialTheme.colorScheme.error)
+                        }
+                    },
+                    modifier = Modifier.clickable { m.apri(b.id) })
+                HorizontalDivider()
+            }
+        }
+        if (daVedere > 0 && pronte.isNotEmpty()) Text(
+            if (daVedere == 1) "1 libro non è pronto e resta qui." else "$daVedere libri non sono pronti e restano qui.",
+            Modifier.padding(16.dp, 8.dp, 16.dp, 0.dp))
+        val stessa = pronte.all { it.posizione == null }
+        Button(m::salvaGruppo, Modifier.fillMaxWidth().padding(12.dp, 8.dp, 12.dp, 0.dp).height(56.dp),
+            enabled = pronte.isNotEmpty()) {
+            Text("Salva " + (if (pronte.size == 1) "1 libro" else "${pronte.size} libri") +
+                if (stessa && pronte.isNotEmpty() && m.posizione != SENZA_POSTO) " in ${m.posizione}" else "")
+        }
+        Row(Modifier.padding(12.dp, 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            OutlinedButton({ m.schermata = Schermata.ELENCO }, Modifier.weight(1f)) { Text("Elenco") }
+            OutlinedButton({ m.schermata = Schermata.SCANSIONE }, Modifier.weight(1f)) { Text("Scansiona ancora") }
+        }
+    }
+}
+
+private fun titolo(b: Bozza, esito: Esito) = when {
+    b.titolo.isNotBlank() -> b.titolo
+    esito is Esito.Presente -> esito.libro.titolo
+    b.isbn.isNotEmpty() -> b.isbn
+    else -> "Libro senza ISBN"
+}
+
+private fun descrivi(b: Bozza, esito: Esito, delGruppo: String): String {
+    val dove = posizioneFinale(b, esito, delGruppo)
+    fun spostamento(l: Libro) = if (dove == l.posizione) "resta in $dove" else "${l.posizione} → $dove"
+    return when (esito) {
+        Esito.Nuovo -> "Nuovo, in $dove"
+        is Esito.Associato -> (if (b.isbn.isEmpty()) "Già in catalogo, " else "Già in catalogo, aggiungo l'ISBN, ") + spostamento(esito.libro)
+        is Esito.Presente -> "Già in catalogo, " + spostamento(esito.libro)
+        is Esito.Dubbio -> "Forse c'è già: tocca per scegliere"
+        Esito.SenzaTitolo -> if (b.stato == Stato.SENZA_RETE) "Senza rete: tocca per riprovare o scrivere i dati"
+            else "Non trovato: tocca per scrivere il titolo"
+        Esito.InCorso -> "Cerco i dati..."
+    }
+}
+
+/** Un libro del gruppo: scelta fra quelli già in catalogo, dati e posizione. */
+@Composable
+fun SchermataLibro(m: Modello) {
+    val b = m.bozze.firstOrNull { it.id == m.aperta }
+    if (b == null) {
+        LaunchedEffect(Unit) { m.schermata = Schermata.GRUPPO }
+        return
+    }
+    val esito = esiti(m)[b.id] ?: Esito.InCorso
+    val inCatalogo = esito is Esito.Presente || esito is Esito.Associato
+    // Se i campi c'erano all'apertura restano: scrivendo il titolo il libro può risultare già in catalogo.
+    var campi by remember(b.id) { mutableStateOf(!inCatalogo) }
+    if (!inCatalogo) campi = true
+    Column(Modifier.fillMaxSize()) {
+        Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text(titolo(b, esito), style = MaterialTheme.typography.titleLarge)
+            Text(if (b.isbn.isEmpty()) "Senza ISBN" else "ISBN ${b.isbn}")
+            when (esito) {
+                is Esito.Presente -> {
+                    InCatalogo("È già in catalogo:", esito.libro)
+                    OutlinedButton({ m.modifica(b.id) { it.copy(scelta = Bozza.NUOVO) } }) { Text("È un'altra copia") }
+                }
+                is Esito.Associato -> {
+                    InCatalogo(if (b.isbn.isEmpty()) "È questo, già in catalogo:" else "È questo, già in catalogo senza ISBN:", esito.libro)
+                    OutlinedButton({ m.modifica(b.id) { it.copy(scelta = Bozza.NUOVO) } }) { Text("No, è un libro nuovo") }
+                }
+                is Esito.Dubbio -> {
+                    Text("È uno di questi, già in catalogo?", fontWeight = FontWeight.Bold)
+                    esito.candidati.forEach { l ->
+                        OutlinedButton({ m.modifica(b.id) { it.copy(scelta = l.id) } }, Modifier.fillMaxWidth()) {
+                            Text("Sì: " + riga(l), Modifier.fillMaxWidth())
+                        }
+                    }
+                    OutlinedButton({ m.modifica(b.id) { it.copy(scelta = Bozza.NUOVO) } }, Modifier.fillMaxWidth()) {
+                        Text("No, è un libro nuovo", Modifier.fillMaxWidth())
+                    }
+                }
+                Esito.InCorso -> Text("Cerco i dati...")
+                Esito.SenzaTitolo -> if (b.stato == Stato.SENZA_RETE) {
+                    Text("I cataloghi non rispondono. Puoi lasciarlo nel gruppo e riprovare, o scrivere tu i dati.")
+                    OutlinedButton(m::cercaBozze) { Text("Riprova ora") }
+                } else if (b.isbn.isNotEmpty()) Text("Non trovato nei cataloghi: scrivi tu i dati. Basta il titolo.")
+                else Text("Basta il titolo, il resto è facoltativo.")
+                Esito.Nuovo -> {}
+            }
+            if (b.scelta != null) TextButton({ m.modifica(b.id) { it.copy(scelta = null) } }) { Text("Cambia scelta") }
+            if (campi) {
+                if (inCatalogo) Text("Titolo, autore ed editore restano quelli del catalogo.")
+                Campo("Titolo", b.titolo) { v -> m.modifica(b.id) { it.copy(titolo = v) } }
+                Campo("Autore (cognome e nome)", b.autore) { v -> m.modifica(b.id) { it.copy(autore = v) } }
+                Campo("Editore", b.editore) { v -> m.modifica(b.id) { it.copy(editore = v) } }
+                Campo("Categoria", b.categoria) { v -> m.modifica(b.id) { it.copy(categoria = v) } }
+            }
+            SceltaPosizione(m, "Posizione", b.posizione, true) { p -> m.modifica(b.id) { it.copy(posizione = p) } }
+            TextButton({ m.togli(setOf(b.id)) }) { Text("Togli dal gruppo") }
+        }
+        Button({ m.schermata = Schermata.GRUPPO }, Modifier.fillMaxWidth().padding(12.dp).height(52.dp)) {
+            Text("Torna al gruppo")
+        }
+    }
+}
+
+@Composable
+private fun InCatalogo(testo: String, l: Libro) {
+    Text(testo, fontWeight = FontWeight.Bold)
+    Text(riga(l))
+}
+
+private fun riga(l: Libro) = listOf(l.titolo, l.autore, l.editore, l.posizione).filter { it.isNotEmpty() }.joinToString(" · ")
+
+@Composable
+private fun Campo(nome: String, valore: String, cambia: (String) -> Unit) {
+    // Copia locale: scrivendo in fretta il cursore non salta.
+    var testo by remember { mutableStateOf(valore) }
+    LaunchedEffect(valore) { if (valore != testo) testo = valore }
+    OutlinedTextField(testo, { testo = it; cambia(it) }, Modifier.fillMaxWidth(), label = { Text(nome) })
+}
+
+/** Luogo, ripiano e fila. Con [comeGruppo], null vuol dire la posizione del gruppo. */
+@Composable
+private fun SceltaPosizione(m: Modello, titolo: String, valore: String?, comeGruppo: Boolean, scegli: (String?) -> Unit) {
+    var nuova by remember { mutableStateOf(false) }
+    val luoghi = m.posizioni.filter { it.tipo == "luogo" }
+    val attuale = valore ?: m.posizione
+    val luogo = luoghi.filter { attuale.startsWith(it.sigla) }.maxByOrNull { it.sigla.length }?.sigla ?: SENZA_POSTO
+    val resto = attuale.removePrefix(luogo)
+    val fila = resto.takeWhile { it == '/' }
+    val ripiano = resto.removePrefix(fila)
+    fun componi(l: String, f: String, r: String) = scegli(if (haRipiani(l)) l + f + r else l)
+    Column(Modifier.padding(horizontal = 12.dp)) {
+        Text("$titolo: $attuale", fontWeight = FontWeight.Bold)
+        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            Menu(if (valore == null) "Come il gruppo" else luogo, buildList {
+                if (comeGruppo) add("Come il gruppo" to { scegli(null) })
+                luoghi.forEach { p -> add("${p.sigla} – ${p.descrizione}" to { componi(p.sigla, "", "") }) }
+                add("Nuova posizione..." to { nuova = true })
+            })
+            if (valore != null && haRipiani(luogo)) {
+                fun voci(tipo: String, vuoto: String, cambia: (String) -> Unit) = listOf(vuoto to { cambia("") }) +
+                    m.posizioni.filter { it.tipo == tipo }.map { p -> "${p.sigla} – ${p.descrizione}" to { cambia(p.sigla) } }
+                Menu(ripiano.ifEmpty { "Ripiano" }, voci("ripiano", "Nessun ripiano") { componi(luogo, fila, it) })
+                Menu(fila.ifEmpty { "Prima fila" }, voci("fila", "Prima fila") { componi(luogo, it, ripiano) })
+            }
+        }
+    }
+    if (nuova) NuovaPosizione(m, { nuova = false }) { nuova = false; scegli(it) }
+}
+
+@Composable
+private fun NuovaPosizione(m: Modello, chiudi: () -> Unit, creata: (String) -> Unit) {
+    var sigla by remember { mutableStateOf("") }
+    var descrizione by remember { mutableStateOf("") }
+    val problema = if (sigla.isBlank()) null else problemaSigla(sigla.trim(), m.posizioni)
+    AlertDialog(chiudi, title = { Text("Nuova posizione") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedTextField(sigla, { sigla = it }, singleLine = true, isError = problema != null,
+                    label = { Text("Sigla") }, supportingText = {
+                        Text(problema ?: "Breve, per esempio SO o BOX23. Se finisce con un numero non ha ripiani.")
+                    })
+                OutlinedTextField(descrizione, { descrizione = it }, singleLine = true, label = { Text("Dov'è") })
+            }
+        },
+        confirmButton = {
+            TextButton({ m.creaPosizione(sigla.trim(), descrizione); creata(sigla.trim()) },
+                enabled = sigla.isNotBlank() && problema == null && descrizione.isNotBlank()) { Text("Crea") }
+        },
+        dismissButton = { TextButton(chiudi) { Text("Annulla") } })
+}
+
+@Composable
+private fun Menu(etichetta: String, voci: List<Pair<String, () -> Unit>>) {
+    var aperto by remember { mutableStateOf(false) }
+    Box {
+        OutlinedButton({ aperto = true }) { Text("$etichetta ▾") }
+        DropdownMenu(aperto, { aperto = false }) {
+            voci.forEach { (testo, azione) -> DropdownMenuItem({ Text(testo) }, { aperto = false; azione() }) }
+        }
+    }
+}

@@ -2,7 +2,10 @@ package arca.app
 
 import android.Manifest
 import android.content.pm.PackageManager
+import android.content.Context
 import android.net.Uri
+import android.os.VibrationEffect
+import android.os.Vibrator
 import android.util.Size
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -18,8 +21,6 @@ import androidx.camera.view.PreviewView
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -30,8 +31,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.content.ContextCompat
@@ -63,11 +64,11 @@ fun SchermataScansione(m: Modello) {
     BackHandler(m.piuLibri) { cambiaModo(false) }
 
     Column(Modifier.fillMaxSize()) {
-        Text(if (m.piuLibri) "Foto di più libri" else "Inquadra il codice a barre sul retro del libro",
+        Text(if (m.piuLibri) "Foto di più libri" else "Inquadra i codici a barre, un libro dopo l'altro",
             Modifier.padding(16.dp, 12.dp), style = MaterialTheme.typography.titleMedium)
         if (m.piuLibri) Text("1. Metti i libri uno accanto all'altro, con i codici a barre in vista.\n" +
             "2. Inquadrali tutti da vicino e tocca Scatta.\n" +
-            "3. Controlla quali codici sono stati letti e conferma i libri.",
+            "3. Controlla quali codici sono stati letti e aggiungi i libri al gruppo.",
             Modifier.padding(start = 16.dp, end = 16.dp, bottom = 12.dp), style = MaterialTheme.typography.bodyMedium)
         Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
             when {
@@ -80,6 +81,15 @@ fun SchermataScansione(m: Modello) {
                 else -> Button({ chiedi.launch(Manifest.permission.CAMERA) }) { Text("Consenti la fotocamera") }
             }
         }
+        if (!m.piuLibri) {
+            val ultima = m.bozze.firstOrNull()
+            Text(m.avviso ?: when {
+                ultima == null -> "Nessun libro nel gruppo"
+                ultima.titolo.isNotBlank() -> "✓ ${ultima.titolo}"
+                ultima.stato == Stato.CERCO -> "✓ ${ultima.isbn}, cerco i dati..."
+                else -> "✓ ${ultima.isbn}"
+            }, Modifier.padding(16.dp, 8.dp, 16.dp, 0.dp), maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
         m.problemaFoto?.let { Text(it, Modifier.padding(horizontal = 16.dp), color = MaterialTheme.colorScheme.error) }
         Row(Modifier.padding(12.dp, 8.dp, 12.dp, 0.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             if (m.piuLibri) {
@@ -90,9 +100,13 @@ fun SchermataScansione(m: Modello) {
                 OutlinedButton({ galleria.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) },
                     enabled = !scatto && !m.leggoFoto) { Text("Galleria") }
             } else {
-                OutlinedButton({ aMano = true }, Modifier.weight(1f)) { Text("Scrivi l'ISBN") }
+                OutlinedButton({ aMano = true }, Modifier.weight(1f)) { Text("Scrivi a mano") }
                 OutlinedButton({ cambiaModo(true) }, Modifier.weight(1f)) { Text("Foto di più libri") }
             }
+        }
+        if (!m.piuLibri && m.bozze.isNotEmpty()) Button({ m.schermata = Schermata.GRUPPO },
+            Modifier.fillMaxWidth().padding(12.dp, 8.dp, 12.dp, 0.dp).height(52.dp)) {
+            Text("Controlla e salva (${m.bozze.size})")
         }
         Row(Modifier.padding(horizontal = 12.dp)) {
             if (m.piuLibri) TextButton({ cambiaModo(false) }, enabled = !m.leggoFoto) { Text("Un libro alla volta") }
@@ -100,7 +114,10 @@ fun SchermataScansione(m: Modello) {
             TextButton({ m.schermata = Schermata.ELENCO }) { Text("Chiudi") }
         }
     }
-    if (aMano) IsbnAMano({ aMano = false }) { aMano = false; m.scansionati(listOf(it)) }
+    if (aMano) IsbnAMano({ aMano = false }, { aMano = false; m.nuovoSenzaIsbn() }) {
+        aMano = false
+        m.scansionati(listOf(it))
+    }
 }
 
 /** Legge un codice alla volta dal vivo oppure, con [foto], scatta soltanto: accende solo ciò che serve. */
@@ -109,7 +126,7 @@ private fun Fotocamera(m: Modello, foto: Boolean, scattata: () -> Unit, pronta: 
     val contesto = LocalContext.current
     val ciclo = LocalLifecycleOwner.current
     val esecutore = remember { ContextCompat.getMainExecutor(contesto) }
-    val lettore = remember { LettoreDalVivo { m.scansionati(listOf(it)) } }
+    val lettore = remember { LettoreDalVivo { if (m.scansionati(listOf(it)) > 0) vibra(contesto) } }
     val controllo = remember {
         LifecycleCameraController(contesto).apply {
             setEnabledUseCases(if (foto) CameraController.IMAGE_CAPTURE else CameraController.IMAGE_ANALYSIS)
@@ -149,17 +166,25 @@ private fun Fotocamera(m: Modello, foto: Boolean, scattata: () -> Unit, pronta: 
 }
 
 @Composable
-private fun IsbnAMano(chiudi: () -> Unit, conferma: (String) -> Unit) {
+private fun IsbnAMano(chiudi: () -> Unit, senza: () -> Unit, conferma: (String) -> Unit) {
     var testo by remember { mutableStateOf("") }
     val isbn = Isbn.normalizza(testo)
     AlertDialog(chiudi, title = { Text("ISBN") },
         text = {
-            OutlinedTextField(testo, { testo = it }, singleLine = true, isError = testo.length >= 10 && isbn == null,
-                supportingText = { Text("10 o 13 cifre, i trattini non contano") },
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Ascii))
+            Column {
+                OutlinedTextField(testo, { testo = it }, singleLine = true, isError = testo.length >= 10 && isbn == null,
+                    supportingText = { Text("10 o 13 cifre, i trattini non contano") },
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Ascii))
+                TextButton(senza) { Text("Il libro non ha l'ISBN") }
+            }
         },
         confirmButton = { TextButton({ conferma(isbn!!) }, enabled = isbn != null) { Text("Cerca") } },
         dismissButton = { TextButton(chiudi) { Text("Annulla") } })
+}
+
+private fun vibra(contesto: Context) {
+    contesto.getSystemService(Vibrator::class.java)
+        ?.vibrate(VibrationEffect.createOneShot(80, VibrationEffect.DEFAULT_AMPLITUDE))
 }
 
 @Composable
@@ -185,120 +210,8 @@ fun SchermataFoto(m: Modello) {
         }
         Row(Modifier.padding(12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             OutlinedButton({ m.foto = null; m.schermata = Schermata.SCANSIONE }, Modifier.weight(1f)) { Text("Rifai") }
-            Button({ m.scansionati(foto.codici.map { it.isbn }); m.foto = null }, Modifier.weight(1f),
+            Button({ m.scansionati(foto.codici.map { it.isbn }); m.foto = null; m.schermata = Schermata.GRUPPO }, Modifier.weight(1f),
                 enabled = foto.codici.isNotEmpty()) { Text("Continua") }
-        }
-    }
-}
-
-@Composable
-fun SchermataBozze(m: Modello) {
-    Column(Modifier.fillMaxSize()) {
-        Text("Da confermare: ${m.bozze.size}", Modifier.padding(16.dp, 12.dp), style = MaterialTheme.typography.titleLarge)
-        SceltaPosizione(m)
-        LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(12.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            items(m.bozze, key = { it.isbn }) { SchedaBozza(m, it) }
-        }
-        val sicure = remember(m.bozze, m.indice) { m.sicure() }
-        if (sicure.size > 1) Button({ sicure.forEach(m::aggiungi) }, Modifier.fillMaxWidth().padding(horizontal = 12.dp)) {
-            Text("Aggiungi i ${sicure.size} senza dubbi in ${m.posizione}")
-        }
-        Row(Modifier.padding(12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            OutlinedButton({ m.schermata = Schermata.ELENCO }, Modifier.weight(1f)) { Text("Elenco") }
-            Button({ m.schermata = Schermata.SCANSIONE }, Modifier.weight(1f)) { Text("Scansiona ancora") }
-        }
-    }
-}
-
-@Composable
-private fun SchedaBozza(m: Modello, b: Bozza) {
-    val presente = m.giaPresente(b)
-    val simili = remember(b.titolo, b.autore, m.indice) {
-        if (presente == null) m.indice.simili(b.titolo, b.autore) else emptyList()
-    }
-    Card(Modifier.fillMaxWidth()) {
-        Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            Text(b.isbn + when (b.stato) {
-                Stato.DA_CERCARE, Stato.CERCO -> " · cerco i dati..."
-                Stato.TROVATO -> ""
-                Stato.NON_TROVATO -> " · non trovato, scrivi tu i dati"
-                Stato.SENZA_RETE -> " · cataloghi non raggiungibili"
-            }, style = MaterialTheme.typography.labelLarge)
-            if (b.stato == Stato.SENZA_RETE) {
-                Text("Puoi lasciarlo qui: i dati si cercano quando torna la rete.")
-                TextButton(m::cercaBozze) { Text("Riprova ora") }
-            }
-            if (presente != null) {
-                Text("Ce l'hai già: «${presente.titolo}», posizione ${presente.posizione}", fontWeight = FontWeight.Bold)
-            }
-            if (simili.isNotEmpty()) {
-                Text("È uno di questi, già in catalogo senza ISBN?", fontWeight = FontWeight.Bold)
-                simili.forEach { l ->
-                    OutlinedButton({ m.completa(b, l) }, Modifier.fillMaxWidth()) {
-                        Text("Sì: ${l.titolo} · ${l.autore} · ${l.editore} · ${l.posizione}" +
-                            (m.posizionePer(l)?.let { " → $it" } ?: ""))
-                    }
-                }
-            }
-            Campo("Titolo", b.titolo) { v -> m.modifica(b.isbn) { it.copy(titolo = v) } }
-            Campo("Autore", b.autore) { v -> m.modifica(b.isbn) { it.copy(autore = v) } }
-            Campo("Editore", b.editore) { v -> m.modifica(b.isbn) { it.copy(editore = v) } }
-            Campo("Categoria", b.categoria) { v -> m.modifica(b.isbn) { it.copy(categoria = v) } }
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                TextButton({ m.scarta(b.isbn) }) { Text("Scarta") }
-                Spacer(Modifier.weight(1f))
-                Button({ m.aggiungi(b) }, enabled = b.titolo.isNotBlank()) {
-                    Text(when {
-                        presente != null -> "Aggiungi un'altra copia"
-                        simili.isNotEmpty() -> "No, aggiungi nuovo"
-                        else -> "Aggiungi in ${m.posizione}"
-                    })
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun Campo(nome: String, valore: String, cambia: (String) -> Unit) {
-    // Copia locale: scrivendo in fretta il cursore non salta.
-    var testo by remember { mutableStateOf(valore) }
-    LaunchedEffect(valore) { if (valore != testo) testo = valore }
-    OutlinedTextField(testo, { testo = it; cambia(it) }, Modifier.fillMaxWidth(), label = { Text(nome) })
-}
-
-@Composable
-private fun SceltaPosizione(m: Modello) {
-    val luoghi = m.posizioni.filter { it.tipo == "luogo" }
-    val luogo = luoghi.filter { m.posizione.startsWith(it.sigla) }.maxByOrNull { it.sigla.length }?.sigla ?: SENZA_POSTO
-    val resto = m.posizione.removePrefix(luogo)
-    val fila = resto.takeWhile { it == '/' }
-    val ripiano = resto.removePrefix(fila)
-    fun scegli(l: String, f: String, r: String) = m.scegliPosizione(if (haRipiani(l)) l + f + r else l)
-    Column(Modifier.padding(horizontal = 12.dp)) {
-        Text("Dove li metti: ${m.posizione}", fontWeight = FontWeight.Bold)
-        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            Menu(luogo, luoghi.map { it.sigla to "${it.sigla} – ${it.descrizione}" }) { scegli(it, fila, ripiano) }
-            if (haRipiani(luogo)) {
-                fun voci(tipo: String, vuoto: String) = listOf("" to vuoto) +
-                    m.posizioni.filter { it.tipo == tipo }.map { it.sigla to "${it.sigla} – ${it.descrizione}" }
-                Menu(ripiano.ifEmpty { "Ripiano" }, voci("ripiano", "Nessun ripiano")) { scegli(luogo, fila, it) }
-                Menu(fila.ifEmpty { "Prima fila" }, voci("fila", "Prima fila")) { scegli(luogo, it, ripiano) }
-            }
-        }
-    }
-}
-
-@Composable
-private fun Menu(etichetta: String, voci: List<Pair<String, String>>, scegli: (String) -> Unit) {
-    var aperto by remember { mutableStateOf(false) }
-    Box {
-        OutlinedButton({ aperto = true }) { Text("$etichetta ▾") }
-        DropdownMenu(aperto, { aperto = false }) {
-            voci.forEach { (valore, testo) ->
-                DropdownMenuItem({ Text(testo) }, { aperto = false; scegli(valore) })
-            }
         }
     }
 }

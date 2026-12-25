@@ -16,15 +16,11 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
-import org.json.JSONObject
 
-enum class Stato { DA_CERCARE, CERCO, TROVATO, NON_TROVATO, SENZA_RETE }
+enum class Schermata { ELENCO, SCANSIONE, FOTO, GRUPPO, LIBRO, CHIAVE }
 
-/** Libro scansionato ma non ancora confermato. Resta salvato anche chiudendo l'app. */
-data class Bozza(val isbn: String, val titolo: String = "", val autore: String = "", val editore: String = "",
-                 val categoria: String = "", val stato: Stato = Stato.DA_CERCARE)
-
-enum class Schermata { ELENCO, SCANSIONE, FOTO, BOZZE, CHIAVE }
+/** L'ultimo salvataggio, finché si può annullare. */
+class Annullabile(val testo: String, val contrarie: List<Operazione>, val bozze: List<Bozza>)
 
 class Modello(app: Application) : AndroidViewModel(app) {
     private val servizi = Servizi.di(app)
@@ -34,6 +30,8 @@ class Modello(app: Application) : AndroidViewModel(app) {
     var schermata by mutableStateOf(if (servizi.chiave.leggi() == null) Schermata.CHIAVE else Schermata.ELENCO)
     var libri by mutableStateOf(biblioteca.libri)
         private set
+    /** L'indice corrisponde a [libri]: solo allora si può dire quali libri ci sono già. */
+    val pronto get() = indice.origine === libri
     /** Segue [libri] con un attimo di ritardo: si prepara fuori dallo schermo. */
     var indice by mutableStateOf(Indice(emptyList()))
         private set
@@ -94,6 +92,13 @@ class Modello(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    private fun registra(ops: List<Operazione>) {
+        if (ops.isEmpty()) return
+        biblioteca.registra(ops)
+        aggiorna()
+        servizi.inviaAppenaPossibile()
+    }
+
     private fun aggiorna() {
         val nuovi = biblioteca.libri
         if (nuovi != libri) {
@@ -132,32 +137,63 @@ class Modello(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    // --- Scansione e bozze
+    // --- Gruppo di libri scansionati
+
+    /** Bozza aperta nella schermata LIBRO. */
+    var aperta by mutableStateOf<String?>(null)
+        private set
+    /** Ultimo risultato della scansione, mostrato sotto la fotocamera. */
+    var avviso by mutableStateOf<String?>(null)
+        private set
+    var annullabile by mutableStateOf<Annullabile?>(null)
 
     fun scegliPosizione(p: String) {
         posizione = p
         memoria.edit().putString("posizione", p).apply()
     }
 
-    fun scansionati(isbn: List<String>) {
-        val nuovi = isbn.distinct().filter { i -> bozze.none { it.isbn == i } }
-        salvaBozze(nuovi.map { Bozza(it) } + bozze)
-        schermata = Schermata.BOZZE
+    fun creaPosizione(sigla: String, descrizione: String) =
+        registra(listOf(Operazione.NuovaPosizione(Posizione(sigla, pulisci(descrizione), "luogo"))))
+
+    /** Aggiunge gli ISBN al gruppo e dice quanti sono nuovi. */
+    fun scansionati(isbn: List<String>): Int {
+        val nuovi = isbn.distinct().filter { i -> bozze.none { it.id == i } }
+        avviso = when {
+            nuovi.isEmpty() -> "Già nel gruppo"
+            nuovi.size == 1 -> null
+            else -> "Aggiunti ${nuovi.size} libri"
+        }
+        if (nuovi.isEmpty()) return 0
+        annullabile = null
+        salvaBozze(nuovi.map { Bozza(it, it) } + bozze)
         cercaBozze()
+        return nuovi.size
+    }
+
+    fun nuovoSenzaIsbn() {
+        val b = Bozza(Libro.nuovoId(), stato = Stato.A_MANO)
+        annullabile = null
+        salvaBozze(listOf(b) + bozze)
+        apri(b.id)
+    }
+
+    fun apri(id: String) {
+        aperta = id
+        schermata = Schermata.LIBRO
     }
 
     fun cercaBozze() {
         bozze.filter { it.stato == Stato.DA_CERCARE || it.stato == Stato.SENZA_RETE }.forEach { b ->
-            modifica(b.isbn) { it.copy(stato = Stato.CERCO) }
+            modifica(b.id) { it.copy(stato = Stato.CERCO) }
             viewModelScope.launch {
                 val esito = try {
                     withContext(Dispatchers.IO) { cercaNeiCataloghi(b.isbn) }
                 } catch (e: IOException) {
-                    modifica(b.isbn) { it.copy(stato = Stato.SENZA_RETE) }
+                    modifica(b.id) { it.copy(stato = Stato.SENZA_RETE) }
                     return@launch
                 }
                 // Ciò che è già stato scritto a mano resta.
-                modifica(b.isbn) {
+                modifica(b.id) {
                     if (esito == null) it.copy(stato = Stato.NON_TROVATO)
                     else it.copy(titolo = it.titolo.ifBlank { esito.titolo }, autore = it.autore.ifBlank { esito.autore },
                         editore = it.editore.ifBlank { esito.editore }, stato = Stato.TROVATO)
@@ -166,36 +202,34 @@ class Modello(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    fun modifica(isbn: String, cambia: (Bozza) -> Bozza) =
-        salvaBozze(bozze.map { if (it.isbn == isbn) cambia(it) else it })
+    fun modifica(id: String, cambia: (Bozza) -> Bozza) = modifica(setOf(id), cambia)
 
-    fun scarta(isbn: String) = salvaBozze(bozze.filter { it.isbn != isbn })
+    fun modifica(id: Set<String>, cambia: (Bozza) -> Bozza) =
+        salvaBozze(bozze.map { if (it.id in id) cambia(it) else it })
 
-    fun giaPresente(b: Bozza) = libri.firstOrNull { it.isbn == b.isbn }
+    fun togli(id: Set<String>) = salvaBozze(bozze.filter { it.id !in id })
 
-    fun aggiungi(b: Bozza) {
-        val oggi = LocalDate.now().toString()
-        registra(b, Operazione.Aggiungi(Libro(Libro.nuovoId(), b.isbn, pulisci(b.titolo), pulisci(b.autore),
-            pulisci(b.editore), posizione, pulisci(b.categoria), oggi, oggi)))
+    /** Salva i libri pronti; quelli da controllare restano nel gruppo. */
+    fun salvaGruppo() {
+        if (!pronto) return
+        val esiti = valuta(bozze, indice)
+        val pronte = bozze.filter { esiti[it.id] is Esito.Pronto }
+        val ops = operazioni(pronte, esiti, posizione, LocalDate.now().toString())
+        val contrarie = Operazione.contrarie(ops, libri)
+        registra(ops)
+        togli(pronte.map { it.id }.toSet())
+        annullabile = Annullabile(if (pronte.size == 1) "Salvato 1 libro" else "Salvati ${pronte.size} libri", contrarie, pronte)
+        avviso = null
+        if (bozze.isEmpty()) schermata = Schermata.ELENCO
     }
 
-    /** Posizione da scrivere sul libro esistente: solo se finora non era collocato. */
-    fun posizionePer(l: Libro) = posizione.takeIf { l.posizione == SENZA_POSTO && it != SENZA_POSTO }
-
-    fun completa(b: Bozza, l: Libro) =
-        registra(b, Operazione.Completa(l.id, b.isbn, posizionePer(l), LocalDate.now().toString()))
-
-    /** Quelle senza dubbi: titolo presente, ISBN nuovo, nessun libro simile già in catalogo. */
-    fun sicure() = bozze.filter {
-        it.titolo.isNotBlank() && it.stato != Stato.CERCO && giaPresente(it) == null &&
-            indice.simili(it.titolo, it.autore).isEmpty()
-    }
-
-    private fun registra(b: Bozza, op: Operazione) {
-        biblioteca.registra(op)
-        scarta(b.isbn)
-        aggiorna()
-        servizi.inviaAppenaPossibile()
+    /** Riporta il catalogo a prima del salvataggio e rimette i libri nel gruppo. */
+    fun annulla() {
+        val a = annullabile ?: return
+        annullabile = null
+        registra(a.contrarie)
+        salvaBozze(a.bozze + bozze.filter { b -> a.bozze.none { it.id == b.id } })
+        schermata = Schermata.GRUPPO
     }
 
     // Una scrittura alla volta, fuori dallo schermo; non si interrompe se la schermata si chiude.
@@ -205,20 +239,13 @@ class Modello(app: Application) : AndroidViewModel(app) {
         bozze = nuove
         scrittura.launch {
             if (bozze !== nuove) return@launch // c'è già una versione più recente in arrivo
-            servizi.fileBozze.scrivi(JSONArray(nuove.map {
-                JSONObject().put("isbn", it.isbn).put("titolo", it.titolo).put("autore", it.autore)
-                    .put("editore", it.editore).put("categoria", it.categoria).put("stato", it.stato.name)
-            }).toString())
+            servizi.fileBozze.scrivi(JSONArray(nuove.map { it.json() }).toString())
         }
     }
 
     private fun leggiBozze(): List<Bozza> {
         val a = JSONArray(servizi.fileBozze.leggi() ?: return emptyList())
-        return (0 until a.length()).map(a::getJSONObject).map {
-            val stato = Stato.valueOf(it.getString("stato"))
-            Bozza(it.getString("isbn"), it.getString("titolo"), it.getString("autore"), it.getString("editore"),
-                it.getString("categoria"), if (stato == Stato.CERCO) Stato.DA_CERCARE else stato)
-        }
+        return (0 until a.length()).map { Bozza.da(a.getJSONObject(it)) }
     }
 
     // --- Foto di più libri

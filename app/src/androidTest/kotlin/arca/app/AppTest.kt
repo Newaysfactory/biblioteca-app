@@ -82,7 +82,7 @@ class AppTest {
             schermo.onNodeWithText("Chiudi").performClick()
 
             schermo.onNodeWithText("Scansiona libri").performClick()
-            aspetta("Inquadra il codice")
+            aspetta("Inquadra i codici")
             schermo.onNodeWithText("Foto di più libri").performClick()
             // Scatto vero con la fotocamera dell'emulatore, che non inquadra libri.
             val bottone = hasText("Scatta") and isEnabled()
@@ -101,7 +101,7 @@ class AppTest {
             Thread.sleep(8000)
             fotografa("2_piu_libri")
             schermo.onNodeWithText("Un libro alla volta").performClick()
-            aspetta("Inquadra il codice")
+            aspetta("Inquadra i codici")
             Thread.sleep(8000)
             fotografa("2_scansione")
             val ritorno = measureTimeMillis {
@@ -121,32 +121,78 @@ class AppTest {
             assertTrue("Ricerca lenta: $ricerca ms", ricerca < 5000)
             schermo.onNodeWithText("X").performClick()
             schermo.onNodeWithText("Scansiona libri").performClick()
-            schermo.onNodeWithText("Scrivi l'ISBN").performClick()
-            schermo.onNode(hasSetTextAction()).performTextInput("88-04-66823-7")
-            schermo.onNodeWithText("Cerca").performClick()
-            aspetta("Ce l'hai già")
-            fotografa("3_gia_presente")
-            schermo.onNodeWithText("Scarta").performClick()
-
-            // Libro già in catalogo senza ISBN: propone di completarlo.
-            schermo.onNodeWithText("Scansiona ancora").performClick()
-            schermo.onNodeWithText("Scrivi l'ISBN").performClick()
-            schermo.onNode(hasSetTextAction()).performTextInput("9788817106108")
-            schermo.onNodeWithText("Cerca").performClick()
-            aspetta("Da confermare: 1")
-            schermo.waitUntil(45_000) {
-                schermo.onAllNodesWithText("cerco i dati", substring = true).fetchSemanticsNodes().isEmpty()
+            // Gruppo di tre libri senza uscire dalla scansione: uno presente, uno senza ISBN in catalogo, uno nuovo.
+            fun scrivi(isbn: String, quanti: Int) {
+                schermo.onNodeWithText("Scrivi a mano").performClick()
+                schermo.onNode(hasSetTextAction()).performTextInput(isbn)
+                schermo.onNodeWithText("Cerca").performClick()
+                aspetta("Controlla e salva ($quanti)")
             }
-            schermo.onNode(hasSetTextAction() and hasText("Titolo")).performTextReplacement("Oceano mare")
-            schermo.onNode(hasSetTextAction() and hasText("Autore")).performTextReplacement("Baricco Alessandro")
-            aspetta("È uno di questi")
-            fotografa("4_completa")
-            schermo.onNodeWithText("Sì: Oceano mare", substring = true).performScrollTo().performClick()
-            aspetta("Da confermare: 0")
-            schermo.onNodeWithText("Elenco").performClick()
-            aspetta("1 modifiche da inviare")
-            aspetta("1503 libri")
-            assertEquals("9788817106108", Servizi.di(contesto).biblioteca.libri.first { it.id == "L2" }.isbn)
+            scrivi("88-04-66823-7", 1)
+            scrivi("9788817106108", 2)
+            schermo.onNodeWithText("Scrivi a mano").performClick()
+            schermo.onNodeWithText("Il libro non ha l'ISBN").performClick()
+            aspetta("Basta il titolo")
+            schermo.onNode(hasSetTextAction() and hasText("Titolo")).performTextInput("Almanacco del nonno")
+            fotografa("3_senza_isbn")
+            schermo.onNodeWithText("Torna al gruppo").performClick()
+            aspetta("Da salvare: 3")
+            aspetta("Già in catalogo, resta in M/3")
+            aspetta("Nuovo, in NC")
+            schermo.waitUntil(45_000) {
+                schermo.onAllNodesWithText("Cerco i dati", substring = true).fetchSemanticsNodes().isEmpty()
+            }
+
+            // L'emulatore può non raggiungere i cataloghi: i dati si scrivono comunque a mano.
+            schermo.onAllNodes(hasClickAction() and (hasText("tocca per", substring = true) or
+                hasText("aggiungo l'ISBN", substring = true)))[0].performClick()
+            aspetta("ISBN 9788817106108")
+            if (schermo.onAllNodes(hasSetTextAction() and hasText("Titolo")).fetchSemanticsNodes().isNotEmpty()) {
+                schermo.onNode(hasSetTextAction() and hasText("Titolo")).performScrollTo().performTextReplacement("Oceano mare")
+                schermo.onNode(hasSetTextAction() and hasText("Autore", substring = true)).performScrollTo()
+                    .performTextReplacement("Baricco Alessandro")
+                schermo.onNode(hasSetTextAction() and hasText("Editore")).performScrollTo().performTextReplacement("Mondolibri")
+                aspetta("È uno di questi")
+                fotografa("4_dubbio")
+                schermo.onNodeWithText("Sì: Oceano mare", substring = true).performScrollTo().performClick()
+            }
+            aspetta("È questo, già in catalogo senza ISBN")
+            schermo.onNodeWithText("Torna al gruppo").performClick()
+
+            // Posizione nuova per tutti, diversa per il primo della lista (l'almanacco).
+            aspetta("Da salvare: 3")
+            schermo.onNodeWithText("NC ▾").performClick()
+            schermo.onNodeWithText("Nuova posizione...").performClick()
+            schermo.onNode(hasSetTextAction() and hasText("Sigla")).performTextInput("SO")
+            schermo.onNode(hasSetTextAction() and hasText("Dov'è")).performTextInput("soffitta")
+            schermo.onNodeWithText("Crea").performClick()
+            aspetta("M/3 → SO")
+            aspetta("NC → SO")
+            schermo.onAllNodes(isToggleable())[0].performClick()
+            aspetta("Posizione per 1 libro scelto")
+            schermo.onNodeWithText("Come il gruppo ▾").performClick()
+            schermo.onNodeWithText("S – salone").performClick()
+            schermo.onNodeWithText("Ripiano ▾").performClick()
+            schermo.onNodeWithText("2 – secondo ripiano").performClick()
+            aspetta("Nuovo, in S2")
+            fotografa("5_gruppo")
+            schermo.onNodeWithText("Fatto").performClick()
+            schermo.onNodeWithText("Salva 3 libri").performClick()
+
+            aspetta("Salvati 3 libri")
+            aspetta("1504 libri")
+            fotografa("6_salvati")
+            fun libro(titolo: String) = Servizi.di(contesto).biblioteca.libri.firstOrNull { it.titolo == titolo }
+            assertEquals("SO", libro("1984")?.posizione)
+            assertEquals("9788817106108" to "SO", libro("Oceano mare")?.let { it.isbn to it.posizione })
+            assertEquals("S2", libro("Almanacco del nonno")?.posizione)
+
+            schermo.onNodeWithText("Annulla").performClick()
+            aspetta("Da salvare: 3")
+            assertEquals("M/3", libro("1984")?.posizione)
+            assertEquals("" to "NC", libro("Oceano mare")?.let { it.isbn to it.posizione })
+            assertEquals(null, libro("Almanacco del nonno"))
+            fotografa("7_annullato")
         } }
     }
 

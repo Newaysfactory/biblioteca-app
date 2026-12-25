@@ -18,6 +18,9 @@ data class Libro(
 ) {
     fun valori() = listOf(id, isbn, titolo, autore, editore, posizione, categoria, aggiuntoIl, modificatoIl)
 
+    /** Copia con i campi indicati per nome di colonna. */
+    fun con(campi: Map<String, String>) = da(CAMPI.zip(valori()) { nome, valore -> campi[nome] ?: valore })
+
     companion object {
         val CAMPI = listOf("id", "isbn", "titolo", "autore", "editore", "posizione", "categoria",
             "aggiunto_il", "modificato_il")
@@ -33,6 +36,8 @@ data class Libro(
 }
 
 data class Posizione(val sigla: String, val descrizione: String, val tipo: String) {
+    fun valori() = listOf(sigla, descrizione, tipo)
+
     companion object {
         val CAMPI = listOf("sigla", "descrizione", "tipo")
         fun da(v: List<String>) = Posizione(v[0], v[1], v[2])
@@ -41,6 +46,22 @@ data class Posizione(val sigla: String, val descrizione: String, val tipo: Strin
 
 /** Nei luoghi come le scatole o NC non ci sono ripiani. */
 fun haRipiani(luogo: String) = luogo.isNotEmpty() && luogo != SENZA_POSTO && !luogo.last().isDigit()
+
+/** Tutti i codici di posizione possibili con questa legenda, in minuscolo. */
+private fun codici(posizioni: List<Posizione>): Set<String> {
+    fun sigle(tipo: String) = posizioni.filter { it.tipo == tipo }.map { it.sigla }
+    return sigle("luogo").flatMap { l ->
+        if (!haRipiani(l)) listOf(l)
+        else (listOf("") + sigle("fila")).flatMap { f -> (listOf("") + sigle("ripiano")).map { r -> l + f + r } }
+    }.map { it.lowercase() }.toSet()
+}
+
+/** Perché [sigla] non può diventare un nuovo luogo, oppure null se va bene. */
+fun problemaSigla(sigla: String, posizioni: List<Posizione>): String? {
+    if (!Regex("\\p{L}[\\p{L}\\p{N}]*").matches(sigla)) return "Solo lettere e numeri, e comincia con una lettera"
+    val nuovi = codici(posizioni.filter { it.tipo != "luogo" } + Posizione(sigla, "", "luogo"))
+    return if (nuovi.any { it in codici(posizioni) }) "Si confonde con una posizione che esiste già" else null
+}
 
 fun pulisci(s: String) = s.split(Regex("[\\s\\u00A0\\u2000-\\u200A\\u202F\\u3000]+")).filter { it.isNotEmpty() }.joinToString(" ")
 
@@ -64,23 +85,53 @@ fun semplifica(s: String): String = buildString(s.length) {
 
 private val articoli = setOf("il", "lo", "la", "i", "gli", "le", "l", "un", "uno", "una", "the", "a", "di", "e")
 
-private fun parole(s: String) = semplifica(s).split(" ").filter { it.isNotEmpty() && it !in articoli }.toSet()
-private fun principale(s: String) = parole(s.split(":", " - ", ". ").first()).ifEmpty { parole(s) }
+/** Senza articoli, salvo che non resti nulla ("Uno" è un titolo). */
+private fun parole(s: String): Set<String> {
+    val tutte = semplifica(s).split(" ").filter { it.isNotEmpty() }
+    return tutte.filter { it !in articoli }.ifEmpty { tutte }.toSet()
+}
+
+private val numeroVolume = Regex("^\\d{1,2}: ") // SBN: "1: L'amica geniale"
+private fun principale(s: String) =
+    parole(s.replace(numeroVolume, "").split(":", " - ", ". ").first()).ifEmpty { parole(s) }
+
+private val genericheEditore = setOf("editore", "editori", "editrice", "editoriale", "edizioni", "edizione", "casa",
+    "gruppo", "libri", "libreria", "biblioteca", "tascabili", "del", "della", "dei", "delle", "c", "co", "ed", "s", "p",
+    "spa", "srl", "r", "milano", "roma", "torino", "palermo", "firenze", "bologna", "napoli", "venezia", "nuova")
+
+/** Parole che distinguono un editore: "Arnoldo Mondadori Editore (Oscar)" -> arnoldo, mondadori. */
+private fun paroleEditore(s: String): Set<String> {
+    val tutte = parole(s.replace(Regex("\\([^)]*\\)?"), " ")).ifEmpty { parole(s) }
+    return (tutte - genericheEditore).ifEmpty { tutte }
+}
+
+sealed interface Abbinamento {
+    data object Nessuno : Abbinamento
+    data class Sicuro(val libro: Libro) : Abbinamento
+    data class Dubbio(val candidati: List<Libro>) : Abbinamento
+}
 
 /**
  * Catalogo in ordine di titolo, con i testi già semplificati: è il lavoro lento e si fa una volta sola
  * per catalogo, così ricerche e confronti sono immediati.
  */
-class Indice(libri: List<Libro>) {
+class Indice(val origine: List<Libro>) {
     private class Voce(val libro: Libro) {
         val ordine = semplifica(libro.titolo)
         val testo = semplifica(libro.run { "$titolo $autore $editore $categoria $isbn" })
-        val titolo = if (libro.isbn.isEmpty()) principale(libro.titolo) else emptySet()
-        val autore = if (libro.isbn.isEmpty()) parole(libro.autore) else emptySet()
+        val titolo = principale(libro.titolo)
+        val titoloIntero = parole(libro.titolo)
+        val autore = parole(libro.autore)
+        val editore = paroleEditore(libro.editore)
     }
 
-    private val voci = libri.map(::Voce).sortedBy { it.ordine }
+    private val voci = origine.map(::Voce).sortedBy { it.ordine }
     val libri = voci.map { it.libro }
+    private val perId = origine.associateBy { it.id }
+    private val perIsbn = origine.filter { it.isbn.isNotEmpty() }.groupBy { it.isbn }
+
+    fun conId(id: String) = perId[id]
+    fun conIsbn(isbn: String) = perIsbn[isbn] ?: emptyList()
 
     fun cerca(testo: String): List<Libro> {
         val cercate = semplifica(testo).split(" ").filter { it.isNotEmpty() }
@@ -92,23 +143,50 @@ class Indice(libri: List<Libro>) {
         }.map { it.libro }
     }
 
-    /** Libri senza ISBN che potrebbero essere quello appena scansionato, dal più simile. */
-    fun simili(titolo: String, autore: String): List<Libro> {
+    /**
+     * Cerca fra i libri senza ISBN quello con questi dati. È sicuro solo se titolo e autore coincidono e
+     * l'editore è lo stesso (o manca) per un solo libro; altrimenti decide l'utente fra i più simili.
+     * Un libro inserito a mano, [senzaIsbn], si confronta con tutto il catalogo e chiede sempre.
+     */
+    fun abbina(titolo: String, autore: String, editore: String, senzaIsbn: Boolean = false,
+               esclusi: Set<String> = emptySet()): Abbinamento {
         val t = principale(titolo)
+        val intero = parole(titolo)
         val a = parole(autore).filter { it.length > 2 }.toSet()
-        if (t.isEmpty()) return emptyList()
-        return voci.mapNotNull { v ->
+        val e = paroleEditore(editore)
+        if (t.isEmpty()) return Abbinamento.Nessuno
+        val simili = voci.filter { senzaIsbn || it.libro.isbn.isEmpty() }.mapNotNull { v ->
             val comuni = t.count { it in v.titolo }
-            if (comuni == 0) return@mapNotNull null
+            if (comuni == 0 || v.libro.id in esclusi) return@mapNotNull null
             val somiglianza = comuni.toDouble() / (t.size + v.titolo.size - comuni)
             val stessoAutore = a.any { it in v.autore }
-            val autoreIgnoto = a.isEmpty() || v.libro.autore.isEmpty()
+            val autoreIgnoto = a.isEmpty() || v.autore.isEmpty()
             val punti = when {
                 stessoAutore && somiglianza >= 0.5 -> somiglianza + 1
                 autoreIgnoto && somiglianza >= 0.8 -> somiglianza
                 else -> return@mapNotNull null
             }
-            v.libro to punti
-        }.sortedByDescending { it.second }.take(3).map { it.first }
+            v to punti
+        }
+        if (simili.isEmpty()) return Abbinamento.Nessuno
+        val uguali = simili.map { it.first }.filter { v ->
+            a.any { it in v.autore } && (intero == v.titoloIntero || t == v.titolo && soloSottotitolo(intero - t, v.titoloIntero - v.titolo))
+        }
+        val stessoEditore = uguali.filter { v -> e.any { it in v.editore } }
+        val sicuro = stessoEditore.singleOrNull()
+            ?: uguali.singleOrNull()?.takeIf { e.isEmpty() || it.editore.isEmpty() }
+        if (sicuro != null && !senzaIsbn) return Abbinamento.Sicuro(sicuro.libro)
+        // Prima quelli con lo stesso editore, a parità di somiglianza.
+        return Abbinamento.Dubbio(simili.sortedByDescending { (v, punti) -> punti + if (v in stessoEditore) 0.1 else 0.0 }
+            .take(5).map { it.first.libro })
+    }
+
+    /** Un solo titolo ha il sottotitolo, e non è il numero di un volume. */
+    private fun soloSottotitolo(a: Set<String>, b: Set<String>) =
+        (a.isEmpty() || b.isEmpty()) && (a + b).none { p -> p.any(Char::isDigit) || p.startsWith("vol") || p in numeri }
+
+    private companion object {
+        val numeri = setOf("ii", "iii", "iv", "v", "vi", "vii", "viii", "ix", "x", "primo", "prima", "secondo", "seconda",
+            "terzo", "terza", "quarto", "quarta", "tomo", "parte", "libro")
     }
 }

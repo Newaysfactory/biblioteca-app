@@ -52,7 +52,8 @@ object Csv {
         return righe
     }
 
-    fun libri(testo: String) = leggi(testo, Libro.CAMPI).map(Libro::da)
-    fun libri(l: List<Libro>) = scrivi(Libro.CAMPI, l.map { it.valori() })
-    fun posizioni(testo: String) = leggi(testo, Posizione.CAMPI).map(Posizione::da)
+    fun libri(testo: String): List<Libro> = leggi(testo, Libro.CAMPI).map(Libro::da)
+    fun libri(l: List<Libro>): String = scrivi(Libro.CAMPI, l.map { it.valori() })
+    fun posizioni(testo: String): List<Posizione> = leggi(testo, Posizione.CAMPI).map(Posizione::da)
+    fun posizioni(p: List<Posizione>): String = scrivi(Posizione.CAMPI, p.map { it.valori() })
 }

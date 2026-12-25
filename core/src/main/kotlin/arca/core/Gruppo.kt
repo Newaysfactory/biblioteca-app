@@ -1,0 +1,106 @@
+package arca.core
+
+import org.json.JSONObject
+
+enum class Stato { DA_CERCARE, CERCO, TROVATO, NON_TROVATO, SENZA_RETE, A_MANO }
+
+/** Libro scansionato o scritto a mano, non ancora salvato in catalogo. */
+data class Bozza(
+    val id: String, // l'ISBN, se c'è
+    val isbn: String = "",
+    val titolo: String = "",
+    val autore: String = "",
+    val editore: String = "",
+    val categoria: String = "",
+    val stato: Stato = Stato.DA_CERCARE,
+    val posizione: String? = null, // null: quella del gruppo
+    val scelta: String? = null, // null: decide l'app; NUOVO: libro nuovo; altrimenti l'id del libro in catalogo
+) {
+    fun json(): JSONObject = JSONObject().put("id", id).put("isbn", isbn).put("titolo", titolo).put("autore", autore)
+        .put("editore", editore).put("categoria", categoria).put("stato", stato.name)
+        .put("posizione", posizione).put("scelta", scelta) // con null la chiave non viene scritta
+
+    companion object {
+        const val NUOVO = ""
+
+        /** Legge anche le bozze salvate dalle versioni fino alla 1.1.0, senza id. */
+        fun da(j: JSONObject): Bozza {
+            fun facoltativo(nome: String) = if (j.has(nome)) j.getString(nome) else null
+            val isbn = j.getString("isbn")
+            val stato = Stato.valueOf(j.getString("stato"))
+            return Bozza(facoltativo("id") ?: isbn, isbn, j.getString("titolo"), j.getString("autore"),
+                j.getString("editore"), j.getString("categoria"), if (stato == Stato.CERCO) Stato.DA_CERCARE else stato,
+                facoltativo("posizione"), facoltativo("scelta"))
+        }
+    }
+}
+
+/** Che cosa succede salvando una bozza. */
+sealed interface Esito {
+    /** Pronto da salvare. */
+    sealed interface Pronto : Esito
+    data object Nuovo : Pronto
+    /** In catalogo senza ISBN (o scelto dall'utente): riceve ISBN e posizione. */
+    data class Associato(val libro: Libro) : Pronto
+    /** In catalogo con lo stesso ISBN: cambia solo la posizione. */
+    data class Presente(val libro: Libro) : Pronto
+    /** Deve scegliere l'utente. */
+    data class Dubbio(val candidati: List<Libro>) : Esito
+    data object SenzaTitolo : Esito
+    data object InCorso : Esito
+}
+
+/** L'esito di ogni bozza del gruppo. Due bozze non vengono mai associate da sole allo stesso libro. */
+fun valuta(gruppo: List<Bozza>, indice: Indice): Map<String, Esito> {
+    val presi = gruppo.mapNotNull { it.scelta?.ifEmpty { null } }.toMutableSet()
+    return gruppo.associate { b -> b.id to esito(b, indice, presi).also { if (it is Esito.Associato) presi += it.libro.id } }
+}
+
+private fun esito(b: Bozza, indice: Indice, presi: Set<String>): Esito {
+    if (b.scelta == Bozza.NUOVO) return if (b.titolo.isBlank()) Esito.SenzaTitolo else Esito.Nuovo
+    b.scelta?.let(indice::conId)?.let { l ->
+        return if (b.isbn.isNotEmpty() && l.isbn == b.isbn) Esito.Presente(l) else Esito.Associato(l)
+    }
+    val copie = if (b.isbn.isEmpty()) emptyList() else indice.conIsbn(b.isbn)
+    if (copie.size == 1) return Esito.Presente(copie[0])
+    if (copie.size > 1) return Esito.Dubbio(copie)
+    if (b.stato == Stato.DA_CERCARE || b.stato == Stato.CERCO) return Esito.InCorso
+    if (b.titolo.isBlank()) return Esito.SenzaTitolo
+    return when (val r = indice.abbina(b.titolo, b.autore, b.editore, b.isbn.isEmpty(), presi)) {
+        is Abbinamento.Sicuro -> Esito.Associato(r.libro)
+        is Abbinamento.Dubbio -> Esito.Dubbio(r.candidati)
+        Abbinamento.Nessuno -> Esito.Nuovo
+    }
+}
+
+/** Dove finisce il libro. Senza una posizione scelta (NC) quelli già in catalogo restano dove sono. */
+fun posizioneFinale(b: Bozza, esito: Esito, delGruppo: String): String {
+    val scelta = b.posizione ?: delGruppo
+    val libro = when (esito) {
+        is Esito.Associato -> esito.libro
+        is Esito.Presente -> esito.libro
+        else -> return scelta
+    }
+    return if (scelta == SENZA_POSTO) libro.posizione else scelta
+}
+
+/** Le modifiche al catalogo per salvare le bozze pronte. */
+fun operazioni(gruppo: List<Bozza>, esiti: Map<String, Esito>, delGruppo: String, oggi: String): List<Operazione> =
+    gruppo.mapNotNull { b ->
+        val esito = esiti[b.id] ?: return@mapNotNull null
+        val posizione = posizioneFinale(b, esito, delGruppo)
+        fun modifica(l: Libro, isbn: String): Operazione? {
+            val campi = buildMap {
+                if (isbn.isNotEmpty() && isbn != l.isbn) put("isbn", isbn)
+                if (posizione != l.posizione) put("posizione", posizione)
+            }
+            return if (campi.isEmpty()) null else Operazione.Modifica(l.id, campi + ("modificato_il" to oggi))
+        }
+        when (esito) {
+            is Esito.Nuovo -> Operazione.Aggiungi(Libro(Libro.nuovoId(), b.isbn, pulisci(b.titolo), pulisci(b.autore),
+                pulisci(b.editore), posizione, pulisci(b.categoria), oggi, oggi))
+            is Esito.Associato -> modifica(esito.libro, b.isbn)
+            is Esito.Presente -> modifica(esito.libro, "")
+            else -> null
+        }
+    }

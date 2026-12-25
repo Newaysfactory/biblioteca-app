@@ -28,7 +28,7 @@ object Sbn : Catalogo {
     private fun titolo(s: String) = pulisci(s.substringBefore(" / ").replace("*", "").replace(" : ", ": "))
 
     // "Levi, Primo <1919-1987>" -> "Levi Primo", come nel catalogo esistente
-    private fun autore(s: String) = pulisci(s.replace(Regex("<[^>]*>"), "").replace(",", " "))
+    private fun autore(s: String) = pulisci(s.replace(Regex("<[^>]*>"), "").replace(",", " ").replace(" : ", " "))
 
     // "Milano : Bompiani, [2014]" -> "Bompiani"
     private fun editore(s: String) =

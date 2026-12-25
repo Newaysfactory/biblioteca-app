@@ -42,7 +42,11 @@ class MainActivity : ComponentActivity() {
 @Composable
 fun App(m: Modello) {
     BackHandler(m.schermata != Schermata.ELENCO && m.schermata != Schermata.CHIAVE) {
-        m.schermata = Schermata.ELENCO
+        m.schermata = when (m.schermata) {
+            Schermata.LIBRO -> Schermata.GRUPPO
+            Schermata.FOTO -> Schermata.SCANSIONE
+            else -> Schermata.ELENCO
+        }
     }
     Box(Modifier.fillMaxSize().safeDrawingPadding()) {
         when (m.schermata) {
@@ -50,7 +54,8 @@ fun App(m: Modello) {
             Schermata.ELENCO -> SchermataElenco(m)
             Schermata.SCANSIONE -> SchermataScansione(m)
             Schermata.FOTO -> SchermataFoto(m)
-            Schermata.BOZZE -> SchermataBozze(m)
+            Schermata.GRUPPO -> SchermataGruppo(m)
+            Schermata.LIBRO -> SchermataLibro(m)
         }
     }
 }
@@ -94,8 +99,9 @@ fun SchermataElenco(m: Modello) {
             }
         }
         if (m.inAttesa > 0) Avviso("${m.inAttesa} modifiche da inviare", "Invia", m::sincronizza)
-        if (m.bozze.isNotEmpty()) Avviso("${m.bozze.size} libri scansionati da confermare", "Apri") {
-            m.schermata = Schermata.BOZZE
+        AvvisoAnnulla(m)
+        if (m.bozze.isNotEmpty()) Avviso("${m.bozze.size} libri scansionati da salvare", "Apri") {
+            m.schermata = Schermata.GRUPPO
         }
         OutlinedTextField(testo, { testo = it }, Modifier.fillMaxWidth().padding(12.dp, 8.dp), singleLine = true,
             label = { Text("Cerca titolo, autore, editore o posizione") },
@@ -147,6 +153,11 @@ private fun Versione(dove: Modifier = Modifier) =
 @Composable
 private fun Dettaglio(nome: String, valore: String) {
     if (valore.isNotEmpty()) Text("$nome: $valore")
+}
+
+@Composable
+fun AvvisoAnnulla(m: Modello) {
+    m.annullabile?.let { Avviso(it.testo, "Annulla", m::annulla) }
 }
 
 @Composable
