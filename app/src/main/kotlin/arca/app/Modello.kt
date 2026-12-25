@@ -236,9 +236,19 @@ class Modello(app: Application) : AndroidViewModel(app) {
 
     // --- Gruppo di libri scansionati
 
-    /** Bozza aperta nella schermata LIBRO. */
+    /** Bozza aperta nella schermata LIBRO; tornando alla lista resta evidenziata. */
     var aperta by mutableStateOf<String?>(null)
         private set
+    /** Punto a cui si era arrivati nella lista. */
+    var scorrimentoLista by mutableStateOf(LazyListState())
+        private set
+
+    /** La lista è cambiata: si riparte dall'inizio, dove stanno gli ultimi libri. */
+    private fun listaDaCapo() {
+        aperta = null
+        scorrimentoLista = LazyListState()
+    }
+
     /** Ultimo risultato della scansione, mostrato sotto la fotocamera. */
     var avviso by mutableStateOf<String?>(null)
         private set
@@ -274,6 +284,7 @@ class Modello(app: Application) : AndroidViewModel(app) {
         if (nuovi.isEmpty()) return 0
         annullabile = null
         salvaBozze(nuovi.map { Bozza(it, it) } + bozze)
+        listaDaCapo()
         cercaBozze()
         return nuovi.size
     }
@@ -282,6 +293,7 @@ class Modello(app: Application) : AndroidViewModel(app) {
         val b = Bozza(Libro.nuovoId(), stato = Stato.A_MANO)
         annullabile = null
         salvaBozze(listOf(b) + bozze)
+        listaDaCapo()
         apri(b.id)
     }
 
@@ -327,6 +339,7 @@ class Modello(app: Application) : AndroidViewModel(app) {
         val contrarie = Operazione.contrarie(ops, libri)
         registra(ops)
         togli(pronte.map { it.id }.toSet())
+        listaDaCapo()
         proponiAnnulla(Annullabile(if (salvati == 1) "Salvato 1 libro" else "Salvati $salvati libri", contrarie, pronte))
         avviso = null
         if (bozze.isEmpty()) {
@@ -351,6 +364,7 @@ class Modello(app: Application) : AndroidViewModel(app) {
         registra(a.contrarie)
         if (a.bozze.isEmpty()) return
         salvaBozze(a.bozze + bozze.filter { b -> a.bozze.none { it.id == b.id } })
+        listaDaCapo()
         schermata = Schermata.GRUPPO
     }
 

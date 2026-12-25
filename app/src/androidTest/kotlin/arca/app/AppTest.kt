@@ -8,6 +8,7 @@ import android.net.Uri
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
+import androidx.lifecycle.ViewModelProvider
 import androidx.test.core.app.ActivityScenario
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
@@ -75,7 +76,7 @@ class AppTest {
         Chiave(contesto).salva("chiave-finta")
         assertEquals("chiave-finta", Chiave(contesto).leggi())
 
-        ActivityScenario.launch(MainActivity::class.java).use { documentando {
+        ActivityScenario.launch(MainActivity::class.java).use { attivita -> documentando {
             aspetta("1503 libri")
             aspetta("Versione ")
             // Con la chiave finta la sincronizzazione non può riuscire, ma l'elenco resta consultabile.
@@ -163,6 +164,25 @@ class AppTest {
             aspetta("non c'è niente da fare")
             schermo.onNodeWithText("Salva", substring = true).assertDoesNotExist()
             fotografa("3_niente_da_fare")
+            // Lista lunga: tornando da un libro si resta dov'era, con il libro evidenziato.
+            attivita.onActivity { a ->
+                val m = ViewModelProvider(a)[Modello::class.java]
+                val finti = (1..15).map { conControllo("97888999${1000 + it}") }
+                m.scansionati(finti)
+                finti.forEachIndexed { i, isbn -> m.modifica(isbn) { it.copy(titolo = "Libro di prova ${i + 1}") } }
+            }
+            aspetta("Libro di prova 1")
+            schermo.onNode(hasScrollToNodeAction()).performScrollToNode(hasText("Libro di prova 12"))
+            schermo.onNodeWithText("Libro di prova 12").performSemanticsAction(SemanticsActions.OnClick)
+            schermo.onNodeWithText("Torna alla lista").performClick()
+            aspetta("Libro di prova 12")
+            schermo.onNodeWithText("Libro di prova 12").assertIsDisplayed()
+            schermo.onNodeWithText("Libro di prova 1").assertDoesNotExist()
+            fotografa("3_ritorno_alla_lista")
+            tieniPremuto("Libro di prova 12")
+            schermo.onNodeWithText("Tutti (16)").performClick()
+            schermo.onNodeWithText("Togli dalla lista").performClick()
+            aspetta("Niente da salvare")
             schermo.onNodeWithText("OK").performClick()
             aspetta("1503 libri")
             schermo.onNodeWithText("Scansiona libri").performClick()

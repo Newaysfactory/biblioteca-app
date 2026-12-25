@@ -59,11 +59,14 @@ fun SchermataGruppo(m: Modello) {
             SceltaPosizione(m, if (scelti.size == 1) "Posizione per 1 libro scelto" else "Posizione per ${scelti.size} libri scelti",
                 comune, true) { p -> m.modifica(scelti) { it.copy(posizione = p) } }
         }
-        LazyColumn(Modifier.weight(1f)) {
+        LazyColumn(Modifier.weight(1f), m.scorrimentoLista) {
             items(m.bozze, key = { it.id }) { b ->
                 val esito = esiti[b.id] ?: Esito.InCorso
                 fun cambia() { spuntati = if (b.id in scelti) scelti - b.id else scelti + b.id }
+                val evidenziato = scelti.isEmpty() && b.id == m.aperta
                 ListItem(
+                    colors = if (evidenziato) ListItemDefaults.colors(containerColor = Color(0xFFFFECB3))
+                        else ListItemDefaults.colors(),
                     leadingContent = if (scelti.isEmpty()) null else ({ Checkbox(b.id in scelti, { cambia() }) }),
                     headlineContent = { Text(titolo(b, esito)) },
                     supportingContent = {
