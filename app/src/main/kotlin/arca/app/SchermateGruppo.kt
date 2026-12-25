@@ -3,6 +3,8 @@ package arca.app
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -13,6 +15,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
@@ -71,7 +74,8 @@ fun SchermataGruppo(m: Modello) {
                     headlineContent = { Text(titolo(b, esito)) },
                     supportingContent = {
                         Column {
-                            val sotto = listOf(b.autore, b.editore).filter { it.isNotBlank() }.joinToString(" · ")
+                            val l = inCatalogo(esito)?.let { conDatiScelti(it, b) }
+                            val sotto = listOf(l?.autore ?: b.autore, l?.editore ?: b.editore).filter { it.isNotBlank() }.joinToString(" · ")
                             if (sotto.isNotEmpty()) Text(sotto)
                             Text(if (!m.pronto) "Un momento..." else if (b.id in aPosto) "Già in catalogo, niente da fare"
                                 else descrivi(b, esito), fontWeight = FontWeight.Bold,
@@ -117,17 +121,26 @@ fun SchermataGruppo(m: Modello) {
     }
 }
 
-private fun titolo(b: Bozza, esito: Esito) = when {
+private fun inCatalogo(esito: Esito): Libro? = when (esito) {
+    is Esito.Presente -> esito.libro
+    is Esito.Associato -> esito.libro
+    else -> null
+}
+
+/** Il titolo che il libro avrà in catalogo. */
+private fun titolo(b: Bozza, esito: Esito) = inCatalogo(esito)?.let { conDatiScelti(it, b).titolo } ?: when {
     b.titolo.isNotBlank() -> b.titolo
-    esito is Esito.Presente -> esito.libro.titolo
     b.isbn.isNotEmpty() -> b.isbn
     else -> "Libro senza ISBN"
 }
 
 private fun descrivi(b: Bozza, esito: Esito): String = when (esito) {
     Esito.Nuovo -> "Libro nuovo"
-    is Esito.Associato -> if (b.isbn.isEmpty()) "Già in catalogo" else "Già in catalogo, aggiungo l'ISBN"
-    is Esito.Presente -> "Già in catalogo"
+    is Esito.Associato, is Esito.Presente -> {
+        val cambia = listOfNotNull("aggiungo l'ISBN".takeIf { esito is Esito.Associato && b.isbn.isNotEmpty() },
+            "aggiorno i dati".takeIf { inCatalogo(esito)!!.let { conDatiScelti(it, b) != it } })
+        "Già in catalogo" + if (cambia.isEmpty()) "" else ", " + cambia.joinToString(" e ")
+    }
     is Esito.Dubbio -> "Forse c'è già: tocca per scegliere"
     Esito.SenzaTitolo -> if (b.stato == Stato.SENZA_RETE) "Senza rete: tocca per riprovare o scrivere i dati"
         else "Non trovato: tocca per scrivere il titolo"
@@ -193,17 +206,24 @@ fun SchermataLibro(m: Modello) {
             when (esito) {
                 is Esito.Presente -> {
                     InCatalogo("È già in catalogo:", esito.libro)
-                    OutlinedButton({ m.modifica(b.id) { it.copy(scelta = Bozza.NUOVO) } }) { Text("È un'altra copia") }
+                    if (b.scelta != null) SceltaDati(m, b, esito.libro)
+                    OutlinedButton({ m.modifica(b.id) { it.copy(scelta = Bozza.NUOVO, usaDati = false) } }) { Text("È un'altra copia") }
                 }
                 is Esito.Associato -> {
                     InCatalogo(if (b.isbn.isEmpty()) "È questo, già in catalogo:" else "È questo, già in catalogo senza ISBN:", esito.libro)
-                    OutlinedButton({ m.modifica(b.id) { it.copy(scelta = Bozza.NUOVO) } }) { Text("No, è un libro nuovo") }
+                    SceltaDati(m, b, esito.libro)
+                    OutlinedButton({ m.modifica(b.id) { it.copy(scelta = Bozza.NUOVO, usaDati = false) } }) { Text("No, è un libro nuovo") }
                 }
                 is Esito.Dubbio -> {
-                    Text("È uno di questi, già in catalogo?", fontWeight = FontWeight.Bold)
+                    Text(if (esito.candidati.size == 1) "È questo, già in catalogo?" else "È uno di questi, già in catalogo?",
+                        fontWeight = FontWeight.Bold)
                     esito.candidati.forEach { l ->
-                        OutlinedButton({ m.modifica(b.id) { it.copy(scelta = l.id) } }, Modifier.fillMaxWidth()) {
-                            Text("Sì: " + riga(l), Modifier.fillMaxWidth())
+                        fun scegli(dati: Boolean) = m.modifica(b.id) { it.copy(scelta = l.id, usaDati = dati) }
+                        Differenze(l, b) {
+                            if (confronta(l, b).any { it.diverso }) {
+                                OutlinedButton({ scegli(false) }, Modifier.fillMaxWidth()) { Text("Sì, tieni i dati del catalogo") }
+                                OutlinedButton({ scegli(true) }, Modifier.fillMaxWidth()) { Text("Sì, usa i dati ${origine(b)}") }
+                            } else OutlinedButton({ scegli(false) }, Modifier.fillMaxWidth()) { Text("Sì, è questo") }
                         }
                     }
                     OutlinedButton({ m.modifica(b.id) { it.copy(scelta = Bozza.NUOVO) } }, Modifier.fillMaxWidth()) {
@@ -218,9 +238,10 @@ fun SchermataLibro(m: Modello) {
                 else Text("Basta il titolo, il resto è facoltativo.")
                 Esito.Nuovo -> {}
             }
-            if (b.scelta != null) TextButton({ m.modifica(b.id) { it.copy(scelta = null) } }) { Text("Cambia scelta") }
+            if (b.scelta != null) TextButton({ m.modifica(b.id) { it.copy(scelta = null, usaDati = false) } }) { Text("Cambia scelta") }
             if (campi) {
-                if (inCatalogo) Text("Titolo, autore ed editore restano quelli del catalogo.")
+                if (inCatalogo) Text(if (b.usaDati) "In catalogo vanno i dati scritti qui sotto."
+                    else "Titolo, autore ed editore restano quelli del catalogo.")
                 Campo("Titolo", b.titolo) { v -> m.modifica(b.id) { it.copy(titolo = v) } }
                 Campo("Autore (cognome e nome)", b.autore) { v -> m.modifica(b.id) { it.copy(autore = v) } }
                 Campo("Editore", b.editore) { v -> m.modifica(b.id) { it.copy(editore = v) } }
@@ -233,6 +254,54 @@ fun SchermataLibro(m: Modello) {
         Button({ m.schermata = Schermata.GRUPPO }, Modifier.fillMaxWidth().padding(12.dp).heightIn(min = 52.dp)) {
             Text("Torna alla lista")
         }
+    }
+}
+
+private fun origine(b: Bozza) = if (b.stato == Stato.TROVATO) "della scansione" else "scritti da te"
+
+/** Per un libro riconosciuto: che cosa cambia rispetto al catalogo e quali dati tenere. */
+@Composable
+private fun SceltaDati(m: Modello, b: Bozza, l: Libro) {
+    if (confronta(l, b).none { it.diverso }) return
+    Differenze(l, b) {
+        Text("Quali dati tengo?", fontWeight = FontWeight.Bold)
+        Column(Modifier.selectableGroup()) {
+            listOf(false to "Quelli del catalogo", true to "Quelli ${origine(b)}").forEach { (usa, testo) ->
+                Row(Modifier.fillMaxWidth().heightIn(min = 48.dp)
+                    .selectable(b.usaDati == usa, role = Role.RadioButton) { m.modifica(b.id) { it.copy(usaDati = usa) } },
+                    verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    RadioButton(b.usaDati == usa, null)
+                    Text(testo)
+                }
+            }
+        }
+    }
+}
+
+/** I dati in catalogo accanto a quelli della bozza, con le parole diverse evidenziate; sotto, la scelta. */
+@Composable
+private fun Differenze(l: Libro, b: Bozza, scelta: @Composable ColumnScope.() -> Unit) =
+    OutlinedCard(Modifier.fillMaxWidth()) {
+        Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            confronta(l, b).forEach { c ->
+                if (c.diverso) Column {
+                    Text(c.nome, style = MaterialTheme.typography.labelLarge)
+                    Text(evidenziate("Catalogo: ", c.catalogo, c.nuovo))
+                    Text(evidenziate(if (b.stato == Stato.TROVATO) "Scansione: " else "Scritto da te: ", c.nuovo, c.catalogo))
+                } else if (c.catalogo.isNotEmpty()) Text("${c.nome}: ${c.catalogo}")
+            }
+            Text("Posizione: ${l.posizione}")
+            scelta()
+        }
+    }
+
+private fun evidenziate(inizio: String, testo: String, altro: String) = buildAnnotatedString {
+    append(inizio)
+    val diverso = SpanStyle(background = Color(0xFFFFD54F), color = Color(0xFF3E2000), fontWeight = FontWeight.Bold)
+    if (testo.isEmpty()) withStyle(diverso) { append("(vuoto)") }
+    paroleDiverse(testo, altro).forEachIndexed { i, (parola, evidenzia) ->
+        if (i > 0) append(" ")
+        if (evidenzia) withStyle(diverso) { append(parola) } else append(parola)
     }
 }
 

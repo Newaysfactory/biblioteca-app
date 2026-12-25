@@ -15,10 +15,12 @@ data class Bozza(
     val stato: Stato = Stato.DA_CERCARE,
     val posizione: String? = null, // null: quella del gruppo
     val scelta: String? = null, // null: decide l'app; NUOVO: libro nuovo; altrimenti l'id del libro in catalogo
+    val usaDati: Boolean = false, // per un libro già in catalogo: titolo, autore ed editore diventano questi
 ) {
     fun json(): JSONObject = JSONObject().put("id", id).put("isbn", isbn).put("titolo", titolo).put("autore", autore)
         .put("editore", editore).put("categoria", categoria).put("stato", stato.name)
         .put("posizione", posizione).put("scelta", scelta) // con null la chiave non viene scritta
+        .put("usaDati", usaDati)
 
     companion object {
         const val NUOVO = ""
@@ -30,7 +32,7 @@ data class Bozza(
             val stato = Stato.valueOf(j.getString("stato"))
             return Bozza(facoltativo("id") ?: isbn, isbn, j.getString("titolo"), j.getString("autore"),
                 j.getString("editore"), j.getString("categoria"), if (stato == Stato.CERCO) Stato.DA_CERCARE else stato,
-                facoltativo("posizione"), facoltativo("scelta"))
+                facoltativo("posizione"), facoltativo("scelta"), j.optBoolean("usaDati"))
         }
     }
 }
@@ -84,6 +86,31 @@ fun posizioneFinale(b: Bozza, esito: Esito, delGruppo: String): String {
     return if (scelta == SENZA_POSTO) libro.posizione else scelta
 }
 
+/** Il libro in catalogo con i dati scelti dall'utente: i suoi o quelli della bozza. Un dato mancante non cancella nulla. */
+fun conDatiScelti(l: Libro, b: Bozza): Libro {
+    fun scegli(suo: String, nuovo: String) = if (b.usaDati) pulisci(nuovo).ifEmpty { suo } else suo
+    return l.copy(titolo = scegli(l.titolo, b.titolo), autore = scegli(l.autore, b.autore),
+        editore = scegli(l.editore, b.editore), categoria = scegli(l.categoria, b.categoria))
+}
+
+/** Un dato com'è in catalogo e com'è nella bozza. */
+data class Confronto(val nome: String, val catalogo: String, val nuovo: String) {
+    val diverso get() = nuovo.isNotEmpty() && nuovo != catalogo
+}
+
+fun confronta(l: Libro, b: Bozza): List<Confronto> = listOf(
+    Confronto("Titolo", l.titolo, pulisci(b.titolo)), Confronto("Autore", l.autore, pulisci(b.autore)),
+    Confronto("Editore", l.editore, pulisci(b.editore)), Confronto("Categoria", l.categoria, pulisci(b.categoria)))
+
+/** Le parole di [testo]; true per quelle che in [altro] non ci sono. Se cambia solo l'ordine, true per tutte. */
+fun paroleDiverse(testo: String, altro: String): List<Pair<String, Boolean>> {
+    fun parole(s: String) = s.split(' ').filter { it.isNotEmpty() }
+    val mie = parole(testo)
+    if (testo != altro && mie.sorted() == parole(altro).sorted()) return mie.map { it to true }
+    val restanti = parole(altro).toMutableList()
+    return mie.map { it to !restanti.remove(it) }
+}
+
 /** Le bozze di libri già in catalogo per cui salvare non cambierebbe nulla. */
 fun aPosto(gruppo: List<Bozza>, esiti: Map<String, Esito>, delGruppo: String): Set<String> =
     gruppo.filter { esiti[it.id] is Esito.Pronto && operazioni(listOf(it), esiti, delGruppo, "").isEmpty() }
@@ -95,7 +122,12 @@ fun operazioni(gruppo: List<Bozza>, esiti: Map<String, Esito>, delGruppo: String
         val esito = esiti[b.id] ?: return@mapNotNull null
         val posizione = posizioneFinale(b, esito, delGruppo)
         fun modifica(l: Libro, isbn: String): Operazione? {
+            val dopo = conDatiScelti(l, b)
             val campi = buildMap {
+                if (dopo.titolo != l.titolo) put("titolo", dopo.titolo)
+                if (dopo.autore != l.autore) put("autore", dopo.autore)
+                if (dopo.editore != l.editore) put("editore", dopo.editore)
+                if (dopo.categoria != l.categoria) put("categoria", dopo.categoria)
                 if (isbn.isNotEmpty() && isbn != l.isbn) put("isbn", isbn)
                 if (posizione != l.posizione) put("posizione", posizione)
             }

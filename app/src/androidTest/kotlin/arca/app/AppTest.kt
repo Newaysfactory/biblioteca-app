@@ -207,16 +207,22 @@ class AppTest {
             schermo.onAllNodes(hasClickAction() and (hasText("tocca per", substring = true) or
                 hasText("aggiungo l'ISBN", substring = true)))[0].performClick()
             aspetta("ISBN 9788817106108")
+            var datiNuovi = false
             if (schermo.onAllNodes(hasSetTextAction() and hasText("Titolo")).fetchSemanticsNodes().isNotEmpty()) {
                 schermo.onNode(hasSetTextAction() and hasText("Titolo")).performScrollTo().performTextReplacement("Oceano mare")
                 schermo.onNode(hasSetTextAction() and hasText("Autore", substring = true)).performScrollTo()
                     .performTextReplacement("Baricco Alessandro")
                 schermo.onNode(hasSetTextAction() and hasText("Editore")).performScrollTo().performTextReplacement("Mondolibri")
-                aspetta("È uno di questi")
+                aspetta("È questo, già in catalogo?")
+                aspetta("Catalogo: Rizzoli")
+                schermo.onNodeWithText("Sì, tieni i dati del catalogo").assertExists()
                 fotografa("4_dubbio")
-                schermo.onNodeWithText("Sì: Oceano mare", substring = true).performScrollTo().performClick()
+                schermo.onNodeWithText("Sì, usa i dati", substring = true).performScrollTo().performClick()
+                aspetta("Quali dati tengo?")
+                datiNuovi = true
             }
             aspetta("È questo, già in catalogo senza ISBN")
+            fotografa("4_scelta_dati")
             schermo.onNodeWithText("Torna alla lista").performClick()
 
             // Posizione nuova per tutti, diversa per il primo della lista (l'almanacco).
@@ -251,12 +257,14 @@ class AppTest {
             assertEquals("SO", libro("1984")?.posizione)
             assertEquals("9788817106108" to "SO", libro("Oceano mare")?.let { it.isbn to it.posizione })
             assertEquals("S2", libro("Almanacco del nonno")?.posizione)
+            if (datiNuovi) assertEquals("Mondolibri", libro("Oceano mare")?.editore)
 
             schermo.onNodeWithText("Annulla").performClick()
             aspetta("Da salvare: 3")
             assertEquals("M/3", libro("1984")?.posizione)
             assertEquals("" to "NC", libro("Oceano mare")?.let { it.isbn to it.posizione })
             assertEquals(null, libro("Almanacco del nonno"))
+            assertEquals("Rizzoli", libro("Oceano mare")?.editore)
             aspetta("Lo sposto in SO")
             fotografa("7_annullato")
 

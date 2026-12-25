@@ -273,6 +273,31 @@ class CoreTest {
         assertEquals(emptyList(), operazioni(listOf(b), esiti, "M/3", "2026-12-25"))
     }
 
+    @Test fun `dati del catalogo o della scansione`() {
+        val b = bozza("x", "Il nome  della Rosa", "Eco, Umberto", "", posizione = "NC", scelta = "3")
+        fun dopo(b: Bozza): Libro {
+            val ops = operazioni(listOf(b), valuta(listOf(b), Indice(catalogo)), "NC", "2026-12-25")
+            val nuovi = ops.fold(catalogo) { l, op -> op.applica(l) }
+            assertEquals(catalogo, Operazione.contrarie(ops, catalogo).fold(nuovi) { l, op -> op.applica(l) })
+            return nuovi[2].copy(modificatoIl = "")
+        }
+        assertEquals(catalogo[2].copy(isbn = "x"), dopo(b))
+        // L'editore non trovato non cancella quello in catalogo.
+        assertEquals(catalogo[2].copy(isbn = "x", titolo = "Il nome della Rosa", autore = "Eco, Umberto"), dopo(b.copy(usaDati = true)))
+        assertEquals(b.copy(usaDati = true), Bozza.da(JSONObject(b.copy(usaDati = true).json().toString())))
+        // Con lo stesso ISBN, dati nuovi vuol dire che qualcosa da salvare c'è.
+        val presente = bozza("9788804668237", "Millenovecentottantaquattro", "Orwell George", "", scelta = "7")
+        fun sistemato(b: Bozza) = aPosto(listOf(b), valuta(listOf(b), Indice(catalogo)), "NC").isNotEmpty()
+        assertTrue(sistemato(presente))
+        assertFalse(sistemato(presente.copy(usaDati = true)))
+        assertEquals(listOf("Titolo", "Autore"), confronta(catalogo[2], b).filter { it.diverso }.map { it.nome })
+        assertEquals(listOf("Il" to false, "nome" to false, "della" to false, "Rosa" to true),
+            paroleDiverse("Il nome della Rosa", "Il nome della rosa"))
+        assertEquals(listOf("Umberto" to true, "Eco" to true), paroleDiverse("Umberto Eco", "Eco Umberto"))
+        assertEquals(listOf("a" to false, "a" to true), paroleDiverse("a a", "a"))
+        assertEquals(listOf("Eco" to false), paroleDiverse("Eco", "Eco Umberto"))
+    }
+
     @Test fun `niente da fare solo se salvare non cambia nulla`() {
         val gruppo = listOf(
             bozza("9788804668237", "", "", ""), // stesso ISBN
