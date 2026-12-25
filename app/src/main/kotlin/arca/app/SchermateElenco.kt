@@ -57,14 +57,17 @@ fun SchermataElenco(m: Modello) {
                 }, Modifier.weight(1f))
         }
         Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text(when {
-                scelti != null -> if (scelti.size == 1) "1 scelto" else "${scelti.size} scelti"
-                m.testo.isBlank() && m.filtro == null -> "${m.libri.size} libri"
-                else -> "${trovati.size} trovati su ${m.libri.size}"
-            }, Modifier.weight(1f), style = MaterialTheme.typography.labelLarge)
+            Column(Modifier.weight(1f)) {
+                Text(when {
+                    scelti != null -> if (scelti.size == 1) "1 scelto" else "${scelti.size} scelti"
+                    m.testo.isBlank() && m.filtro == null -> "${m.libri.size} libri"
+                    else -> "${trovati.size} trovati su ${m.libri.size}"
+                }, style = MaterialTheme.typography.labelLarge)
+                if (scelti == null) Text(statoDati(m), style = MaterialTheme.typography.bodySmall)
+            }
             if (scelti == null) {
                 TextButton({ m.scelti = emptySet() }) { Text("Scegli") }
-                TextButton(m::sincronizza, enabled = !m.sincronizzo) { Text(if (m.sincronizzo) "Aggiorno..." else "Aggiorna") }
+                TextButton(m::sincronizza, enabled = !m.sincronizzo) { Text("Sincronizza") }
             } else {
                 TextButton({ m.scelti = scelti + trovati.map { it.id } }) { Text("Tutti (${trovati.size})") }
                 TextButton({ m.scelti = null }) { Text("Fine") }
@@ -89,36 +92,110 @@ fun SchermataElenco(m: Modello) {
             }
         }
         if (scelti == null) {
-            if (!tastiera) Button({ m.piuLibri = false; m.schermata = Schermata.SCANSIONE },
-                Modifier.fillMaxWidth().padding(12.dp, 12.dp, 12.dp, 4.dp).height(56.dp)) { Text("Scansiona libri") }
-            if (!tastiera) Versione(Modifier.align(Alignment.CenterHorizontally).padding(bottom = 4.dp))
+            if (!tastiera) {
+                AvvisoAnnulla(m)
+                // Un gruppo lasciato a metà si riprende da qui: da lì si può anche continuare a scansionare.
+                Button({
+                    m.piuLibri = false
+                    m.schermata = if (m.bozze.isEmpty()) Schermata.SCANSIONE else Schermata.GRUPPO
+                }, Modifier.fillMaxWidth().padding(12.dp, 12.dp, 12.dp, 4.dp).height(56.dp)) {
+                    Text(when (m.bozze.size) {
+                        0 -> "Scansiona libri"
+                        1 -> "Continua: 1 libro da salvare"
+                        else -> "Continua: ${m.bozze.size} libri da salvare"
+                    })
+                }
+                val v = m.nuovaVersione
+                if (v == null) Versione(Modifier.align(Alignment.CenterHorizontally).padding(bottom = 4.dp))
+                else TextButton({ m.finestraAggiornamento = true }, Modifier.align(Alignment.CenterHorizontally)) {
+                    Text("Versione ${BuildConfig.VERSION_NAME} · passa alla ${v.nome.removePrefix("v")}",
+                        style = MaterialTheme.typography.bodySmall)
+                }
+            }
         } else Row(Modifier.padding(12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Button({ sposto = true }, Modifier.weight(1f).height(56.dp), enabled = scelti.isNotEmpty()) { Text("Cambia posizione") }
             OutlinedButton({ elimino = true }, Modifier.height(56.dp), enabled = scelti.isNotEmpty()) { Text("Elimina") }
         }
     }
+    if (m.finestraAggiornamento) FinestraAggiornamento(m)
     if (scelti != null) {
         if (sposto) SpostaScelti(m, scelti) { sposto = false }
         if (elimino) ConfermaElimina(m, scelti) { elimino = false }
     }
 }
 
+/** Al massimo un avviso, il più importante, e solo se tocca all'utente fare qualcosa. Il resto è in [statoDati]. */
 @Composable
 private fun Avvisi(m: Modello) {
-    m.nuovaVersione?.let { v ->
-        Avviso(m.scaricamento?.let { "Scarico la versione ${v.nome}: $it%" } ?: "È disponibile la versione ${v.nome}",
-            "Aggiorna", m::installaAggiornamento)
+    val v = m.nuovaVersione
+    when {
+        m.collegamento == Collegamento.CHIAVE ->
+            Avviso("Questo telefono non è più collegato al catalogo", "Ricollega") { m.schermata = Schermata.CHIAVE }
+        m.collegamento == Collegamento.ERRORE ->
+            Avviso("I dati scaricati non si leggono: vedi l'ultima copia buona", "Riprova", m::sincronizza)
+        v != null && !m.rimandato ->
+            Avviso("C'è una nuova versione dell'app", "Aggiorna") { m.finestraAggiornamento = true }
     }
-    m.problema?.let { p ->
-        Avviso(p, if ("chiave" in p.lowercase()) "Chiave" else "Riprova") {
-            if ("chiave" in p.lowercase()) m.schermata = Schermata.CHIAVE else m.sincronizza()
-        }
+}
+
+/** Una riga sola sullo stato dei dati, sempre nello stesso posto. */
+private fun statoDati(m: Modello): String {
+    val n = if (m.inAttesa == 1) "1 modifica" else "${m.inAttesa} modifiche"
+    return when {
+        m.sincronizzo -> "Sincronizzo..."
+        m.inAttesa > 0 && (m.collegamento == Collegamento.OK || m.collegamento == Collegamento.SENZA_RETE) ->
+            "$n: partono da sole appena c'è rete"
+        m.inAttesa > 0 -> "$n al sicuro sul telefono"
+        m.collegamento == Collegamento.OK -> "Sincronizzato"
+        m.collegamento == Collegamento.SENZA_RETE -> "Senza rete: vedi l'ultima copia"
+        else -> "Vedi l'ultima copia"
     }
-    if (m.inAttesa > 0) Avviso("${m.inAttesa} modifiche da inviare", "Invia", m::sincronizza)
-    AvvisoAnnulla(m)
-    if (m.bozze.isNotEmpty()) Avviso("${m.bozze.size} libri scansionati da salvare", "Apri") {
-        m.schermata = Schermata.GRUPPO
-    }
+}
+
+@Composable
+private fun FinestraAggiornamento(m: Modello) {
+    val v = m.nuovaVersione ?: return
+    val fase = Aggiornamenti.fase
+    AlertDialog(m::chiudiAggiornamento,
+        title = {
+            Text(when (fase) {
+                Fase.Proposta -> "Versione ${v.nome.removePrefix("v")}"
+                is Fase.Scarico -> "Scarico l'aggiornamento"
+                Fase.Installo -> "Installazione in corso"
+                is Fase.NonRiuscito -> "Installazione non completata"
+            })
+        },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                when (fase) {
+                    Fase.Proposta -> {
+                        Text("1. L'app scarica l'aggiornamento.")
+                        Text("2. Il telefono può chiederti una conferma. Se propone di analizzare l'app, scegli di analizzarla: " +
+                            "di solito basta aspettare qualche secondo.")
+                        Text("3. Alla fine l'app si chiude: riaprila.")
+                    }
+                    is Fase.Scarico -> {
+                        LinearProgressIndicator({ fase.percento / 100f }, Modifier.fillMaxWidth())
+                        Text("${fase.percento}%")
+                    }
+                    Fase.Installo -> {
+                        LinearProgressIndicator(Modifier.fillMaxWidth())
+                        Text("Segui le richieste del telefono. Quando ha finito l'app si chiude: riaprila.")
+                    }
+                    is Fase.NonRiuscito -> Text(fase.perche)
+                }
+            }
+        },
+        confirmButton = {
+            when (fase) {
+                Fase.Proposta -> TextButton(m::installaAggiornamento) { Text("Aggiorna") }
+                is Fase.Scarico -> {}
+                else -> TextButton(m::installaAggiornamento) { Text("Riprova") }
+            }
+        },
+        dismissButton = {
+            TextButton(m::chiudiAggiornamento) { Text(if (fase == Fase.Proposta) "Non ora" else "Chiudi") }
+        })
 }
 
 @Composable

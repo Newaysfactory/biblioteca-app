@@ -3,6 +3,9 @@ package arca.app
 import android.app.Application
 import android.net.Uri
 import androidx.compose.foundation.lazy.LazyListState
+import androidx.work.WorkInfo
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.drop
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -19,6 +22,9 @@ import kotlinx.coroutines.withContext
 import org.json.JSONArray
 
 enum class Schermata { ELENCO, SCANSIONE, FOTO, GRUPPO, LIBRO, MODIFICA, CHIAVE }
+
+/** CHIAVE: serve l'utente. SENZA_RETE: si sistema da solo. ERRORE: dati scaricati illeggibili. */
+enum class Collegamento { OK, SENZA_RETE, CHIAVE, ERRORE }
 
 /** L'ultima azione, finché si può annullare. [bozze] sono i libri da rimettere nel gruppo. */
 class Annullabile(val testo: String, val contrarie: List<Operazione>, val bozze: List<Bozza> = emptyList())
@@ -43,6 +49,9 @@ class Modello(app: Application) : AndroidViewModel(app) {
         private set
     var sincronizzo by mutableStateOf(false)
         private set
+    var collegamento by mutableStateOf(Collegamento.OK)
+        private set
+    /** Spiegazione da mostrare accanto alla chiave di accesso. */
     var problema by mutableStateOf<String?>(null)
     var problemaFoto by mutableStateOf<String?>(null)
     var bozze by mutableStateOf(leggiBozze())
@@ -54,8 +63,10 @@ class Modello(app: Application) : AndroidViewModel(app) {
         private set
     var nuovaVersione by mutableStateOf<NuovaVersione?>(null)
         private set
-    var scaricamento by mutableStateOf<Int?>(null)
+    /** "Non ora": l'avviso sparisce fino alla prossima apertura; resta il collegamento in fondo all'elenco. */
+    var rimandato by mutableStateOf(false)
         private set
+    var finestraAggiornamento by mutableStateOf(false)
 
     /** Scansione: foto di più libri invece di un codice alla volta. */
     var piuLibri by mutableStateOf(false)
@@ -63,6 +74,15 @@ class Modello(app: Application) : AndroidViewModel(app) {
     init {
         preparaIndice()
         if (schermata != Schermata.CHIAVE) sincronizza()
+        viewModelScope.launch {
+            // L'invio in secondo piano finisce senza passare da qui: senza ascoltarlo le modifiche
+            // risulterebbero ancora da inviare. Il primo valore è l'esito di una volta precedente.
+            servizi.invio().drop(1).collect { stato ->
+                aggiorna()
+                if (stato == WorkInfo.State.SUCCEEDED) collegamento = Collegamento.OK
+                if (stato == WorkInfo.State.FAILED) sincronizza() // per sapere che cosa non va
+            }
+        }
         viewModelScope.launch {
             nuovaVersione = try {
                 withContext(Dispatchers.IO) { Aggiornamenti.cerca() }
@@ -76,16 +96,18 @@ class Modello(app: Application) : AndroidViewModel(app) {
         if (sincronizzo) return
         sincronizzo = true
         viewModelScope.launch {
-            problema = try {
+            problema = null
+            collegamento = try {
                 withContext(Dispatchers.IO) { biblioteca.sincronizza() }
-                null
+                Collegamento.OK
             } catch (e: ErroreAccesso) {
-                e.message
+                problema = e.message
+                Collegamento.CHIAVE
             } catch (e: IOException) {
                 if (biblioteca.inAttesa > 0) servizi.inviaAppenaPossibile()
-                "Senza collegamento: vedi l'ultima copia scaricata"
+                Collegamento.SENZA_RETE
             } catch (e: Exception) {
-                "Dati non leggibili: ${e.message}"
+                Collegamento.ERRORE
             }
             aggiorna()
             sincronizzo = false
@@ -179,7 +201,7 @@ class Modello(app: Application) : AndroidViewModel(app) {
 
     private fun esegui(ops: List<Operazione>, descrizione: String) {
         if (ops.isEmpty()) return
-        annullabile = Annullabile(descrizione, Operazione.contrarie(ops, libri))
+        proponiAnnulla(Annullabile(descrizione, Operazione.contrarie(ops, libri)))
         registra(ops)
     }
 
@@ -215,6 +237,17 @@ class Modello(app: Application) : AndroidViewModel(app) {
     var avviso by mutableStateOf<String?>(null)
         private set
     var annullabile by mutableStateOf<Annullabile?>(null)
+    private var scadenza: Job? = null
+
+    /** Si può annullare per mezzo minuto, poi la barra sparisce da sola. */
+    private fun proponiAnnulla(a: Annullabile) {
+        annullabile = a
+        scadenza?.cancel()
+        scadenza = viewModelScope.launch {
+            delay(30_000)
+            annullabile = null
+        }
+    }
 
     fun scegliPosizione(p: String) {
         posizione = p
@@ -287,7 +320,7 @@ class Modello(app: Application) : AndroidViewModel(app) {
         val contrarie = Operazione.contrarie(ops, libri)
         registra(ops)
         togli(pronte.map { it.id }.toSet())
-        annullabile = Annullabile(if (pronte.size == 1) "Salvato 1 libro" else "Salvati ${pronte.size} libri", contrarie, pronte)
+        proponiAnnulla(Annullabile(if (pronte.size == 1) "Salvato 1 libro" else "Salvati ${pronte.size} libri", contrarie, pronte))
         avviso = null
         if (bozze.isEmpty()) {
             // I libri appena salvati devono vedersi in cima, non nascosti da una ricerca precedente.
@@ -346,18 +379,25 @@ class Modello(app: Application) : AndroidViewModel(app) {
 
     fun installaAggiornamento() {
         val v = nuovaVersione ?: return
-        if (scaricamento != null) return
-        scaricamento = 0
+        if (Aggiornamenti.fase is Fase.Scarico) return
+        Aggiornamenti.fase = Fase.Scarico(0)
         viewModelScope.launch {
             try {
-                val apk = withContext(Dispatchers.IO) {
-                    Aggiornamenti.scarica(getApplication(), v) { scaricamento = it }
+                withContext(Dispatchers.IO) {
+                    val apk = Aggiornamenti.scarica(getApplication(), v) { Aggiornamenti.fase = Fase.Scarico(it) }
+                    Aggiornamenti.installa(getApplication(), apk)
                 }
-                Aggiornamenti.installa(getApplication(), apk)
+            } catch (e: IOException) {
+                Aggiornamenti.fase = Fase.NonRiuscito("Scaricamento interrotto: controlla la rete e riprova.")
             } catch (e: Exception) {
-                problema = "Aggiornamento non riuscito: ${e.message}"
+                Aggiornamenti.fase = Fase.NonRiuscito("Android non ha accettato l'aggiornamento: ${e.message}")
             }
-            scaricamento = null
         }
+    }
+
+    fun chiudiAggiornamento() {
+        finestraAggiornamento = false
+        rimandato = true
+        if (Aggiornamenti.fase is Fase.NonRiuscito) Aggiornamenti.fase = Fase.Proposta
     }
 }

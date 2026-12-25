@@ -34,7 +34,9 @@ jobs:
           arch: x86_64
           profile: pixel_6
           disable-animations: true
-          script: ./gradlew :app:connectedDebugAndroidTest --console=plain
+          script: |
+            ./gradlew :app:connectedDebugAndroidTest --console=plain
+            sh app/prova-aggiornamento.sh
       - uses: actions/upload-artifact@v4
         if: always()
         with:

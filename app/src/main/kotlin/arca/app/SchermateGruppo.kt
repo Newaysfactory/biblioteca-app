@@ -31,7 +31,6 @@ fun SchermataGruppo(m: Modello) {
     val pronte = m.bozze.filter { esiti[it.id] is Esito.Pronto }
     val daVedere = m.bozze.size - pronte.size
     Column(Modifier.fillMaxSize()) {
-        AvvisoAnnulla(m)
         Text("Da salvare: ${m.bozze.size}", Modifier.padding(16.dp, 12.dp), style = MaterialTheme.typography.titleLarge)
         if (scelti.isEmpty()) SceltaPosizione(m, "Posizione per tutti", m.posizione, false) { m.scegliPosizione(it!!) }
         else {
@@ -68,6 +67,7 @@ fun SchermataGruppo(m: Modello) {
         if (daVedere > 0 && pronte.isNotEmpty()) Text(
             if (daVedere == 1) "1 libro non è pronto e resta qui." else "$daVedere libri non sono pronti e restano qui.",
             Modifier.padding(16.dp, 8.dp, 16.dp, 0.dp))
+        AvvisoAnnulla(m)
         val stessa = pronte.all { it.posizione == null }
         Button(m::salvaGruppo, Modifier.fillMaxWidth().padding(12.dp, 8.dp, 12.dp, 0.dp).height(56.dp),
             enabled = pronte.isNotEmpty()) {

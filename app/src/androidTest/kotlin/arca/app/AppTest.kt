@@ -76,7 +76,19 @@ class AppTest {
             aspetta("1503 libri")
             aspetta("Versione ")
             // Con la chiave finta la sincronizzazione non può riuscire, ma l'elenco resta consultabile.
-            schermo.waitUntil(60_000) { schermo.onAllNodesWithText("Aggiorna").fetchSemanticsNodes().isNotEmpty() }
+            schermo.waitUntil(60_000) { schermo.onAllNodesWithText("Ricollega").fetchSemanticsNodes().isNotEmpty() }
+            schermo.onNodeWithText("Aggiorna").assertDoesNotExist() // un avviso alla volta
+
+            // La versione 0.0.1 è sempre superata: si apre la finestra, poi si consegna ad Android un file guasto.
+            aspetta("passa alla")
+            schermo.onNodeWithText("passa alla", substring = true).performSemanticsAction(SemanticsActions.OnClick)
+            aspetta("Non ora")
+            fotografa("0_aggiornamento")
+            val guasto = File(contesto.cacheDir, "guasto.apk").apply { writeText("non è un APK") }
+            Aggiornamenti.installa(contesto, guasto)
+            aspetta("Android ha rifiutato il file")
+            fotografa("0_non_riuscito")
+            scegli("Chiudi")
             aspetta("Il gattopardo")
             fotografa("1_elenco")
             schermo.onNodeWithText("Cerca titolo", substring = true).performTextInput("oceano")
@@ -233,6 +245,7 @@ class AppTest {
             schermo.onNodeWithText("Tutte le posizioni ▾").performClick()
             scegli("NC – non collocato (2)")
             aspetta("2 trovati su 1503")
+            aspetta("Continua: 3 libri da salvare")
             fotografa("9_filtro")
             schermo.onNodeWithText("Scegli").performClick()
             schermo.onNodeWithText("Tutti (2)").performClick()

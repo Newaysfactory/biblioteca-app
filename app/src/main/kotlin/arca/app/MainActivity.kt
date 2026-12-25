@@ -14,6 +14,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
@@ -83,9 +84,18 @@ fun SchermataChiave(m: Modello) {
 fun Versione(dove: Modifier = Modifier) =
     Text("Versione ${BuildConfig.VERSION_NAME}", dove, style = MaterialTheme.typography.bodySmall)
 
+/** Barra scura in basso: conferma di ciò che è appena successo. */
 @Composable
 fun AvvisoAnnulla(m: Modello) {
-    m.annullabile?.let { Avviso(it.testo, "Annulla", m::annulla) }
+    val a = m.annullabile ?: return
+    Surface(color = MaterialTheme.colorScheme.inverseSurface, modifier = Modifier.fillMaxWidth()) {
+        Row(Modifier.padding(start = 16.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text(a.testo, Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
+            val colori = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.inverseOnSurface)
+            TextButton(m::annulla, colors = colori) { Text("Annulla", fontWeight = FontWeight.Bold) }
+            TextButton({ m.annullabile = null }, colors = colori) { Text("OK") }
+        }
+    }
 }
 
 @Composable

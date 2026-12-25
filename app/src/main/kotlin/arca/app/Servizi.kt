@@ -22,6 +22,8 @@ import javax.crypto.KeyGenerator
 import javax.crypto.SecretKey
 import javax.crypto.spec.GCMParameterSpec
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.withContext
 
 /** Oggetti unici per tutta l'app, condivisi con l'invio in secondo piano. */
@@ -37,6 +39,10 @@ class Servizi private constructor(private val contesto: Context) {
             .build()
         WorkManager.getInstance(contesto).enqueueUniqueWork("invio", ExistingWorkPolicy.REPLACE, lavoro)
     }
+
+    /** Come sta andando l'invio in secondo piano; null se non ce n'è mai stato uno. */
+    fun invio() = WorkManager.getInstance(contesto).getWorkInfosForUniqueWorkFlow("invio")
+        .map { it.firstOrNull()?.state }.distinctUntilChanged()
 
     companion object {
         @Volatile private var unico: Servizi? = null
