@@ -221,7 +221,7 @@ class AppTest {
             aspetta("Lo sposto in SO")
             assertEquals(0, schermo.onAllNodes(isToggleable()).fetchSemanticsNodes().size) // caselle solo tenendo premuto
             tieniPremuto("Almanacco del nonno")
-            aspetta("Posizione per 1 libro scelto")
+            aspetta("Colloca 1 libro scelto in")
             schermo.onNodeWithText("Come la lista ▾").performClick()
             scegli("S – salone")
             schermo.onNodeWithText("Ripiano ▾").performClick()

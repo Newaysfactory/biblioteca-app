@@ -60,10 +60,10 @@ fun SchermataGruppo(m: Modello, g: Guscio) {
             TextButton({ spuntati = m.bozze.map { it.id }.toSet() }) { Text("Tutti (${m.bozze.size})") }
             TextButton({ spuntati = emptySet() }) { Text("Fine") }
         }
-        if (scelti.isEmpty()) SceltaPosizione(m, "Posizione per tutti", m.posizione, false) { m.scegliPosizione(it!!) }
+        if (scelti.isEmpty()) SceltaPosizione(m, "Colloca in", m.posizione, false) { m.scegliPosizione(it!!) }
         else {
             val comune = m.bozze.filter { it.id in scelti }.map { it.posizione }.distinct().singleOrNull()
-            SceltaPosizione(m, if (scelti.size == 1) "Posizione per 1 libro scelto" else "Posizione per ${scelti.size} libri scelti",
+            SceltaPosizione(m, if (scelti.size == 1) "Colloca 1 libro scelto in" else "Colloca ${scelti.size} libri scelti in",
                 comune, true) { p -> m.modifica(scelti) { it.copy(posizione = p) } }
         }
         LazyColumn(Modifier.weight(1f), m.scorrimentoLista) {
