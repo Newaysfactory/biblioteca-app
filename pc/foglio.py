@@ -1,9 +1,15 @@
 """Scrittura e lettura di Biblioteca.xlsx."""
+import warnings
+
 from openpyxl import Workbook, load_workbook
 from openpyxl.styles import Alignment, Font, PatternFill, Protection
 from openpyxl.worksheet.datavalidation import DataValidation
 
 from modello import CAMPI_POSIZIONE, MODIFICABILI, TIPI, Errore, ordine, pulisci
+
+# Excel, salvando, riscrive i menu a tendina in un modo che openpyxl non legge e lo segnala. Non si perde niente:
+# il foglio viene rigenerato con i suoi menu.
+warnings.filterwarnings("ignore", message=".*extension is not supported", module="openpyxl")
 
 COLONNE = [("Titolo", "titolo", 48), ("Autore", "autore", 30), ("Editore", "editore", 30),
            ("Posizione", "posizione", 11), ("Categoria", "categoria", 16), ("ISBN", "isbn", 16),
