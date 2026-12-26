@@ -5,8 +5,10 @@ import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.gestures.scrollBy
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -68,6 +70,7 @@ fun SchermataGruppo(m: Modello, g: Guscio) {
             SceltaPosizione(m, if (scelti.size == 1) "Colloca 1 libro scelto in" else "Colloca ${scelti.size} libri scelti in",
                 comune, true) { p -> m.modifica(scelti) { it.copy(posizione = p) } }
         }
+        LaunchedEffect(Unit) { m.scorrimentoLista.mostra(m.bozze.indexOfFirst { it.id == m.aperta }) }
         LazyColumn(Modifier.weight(1f), m.scorrimentoLista) {
             items(m.bozze, key = { it.id }) { b ->
                 val esito = esiti[b.id] ?: Esito.InCorso
@@ -124,6 +127,18 @@ fun SchermataGruppo(m: Modello, g: Guscio) {
             }
         }
     }
+}
+
+/** Tornando da un libro lo si deve rivedere, anche se intanto le righe sopra sono cresciute con i dati trovati. */
+private suspend fun LazyListState.mostra(riga: Int) {
+    if (riga < 0) return
+    withFrameNanos { } // le misure della lista sono quelle di prima finché non è ridisegnata
+    withFrameNanos { }
+    val vista = layoutInfo
+    val r = vista.visibleItemsInfo.firstOrNull { it.index == riga } ?: return scrollToItem(riga)
+    val sotto = r.offset + r.size - vista.viewportEndOffset
+    val sopra = r.offset - vista.viewportStartOffset
+    if (sotto > 0) scrollBy(sotto.toFloat()) else if (sopra < 0) scrollBy(sopra.toFloat())
 }
 
 private fun inCatalogo(esito: Esito): Libro? = when (esito) {

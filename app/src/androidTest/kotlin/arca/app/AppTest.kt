@@ -14,6 +14,7 @@ import androidx.test.platform.app.InstrumentationRegistry
 import arca.core.Csv
 import arca.core.Isbn
 import arca.core.Libro
+import arca.core.Stato
 import com.google.android.gms.tasks.Tasks
 import com.google.mlkit.vision.common.InputImage
 import java.io.File
@@ -151,17 +152,21 @@ class AppTest {
             schermo.onNodeWithText("Salva", substring = true).assertDoesNotExist()
             fotografa("3_niente_da_fare")
             // Lista lunga: tornando da un libro si resta dov'era, con il libro evidenziato.
+            val finti = (1..15).map { conControllo("97888999${1000 + it}") }
             attivita.onActivity { a ->
                 val m = a.modello()
-                val finti = (1..15).map { conControllo("97888999${1000 + it}") }
                 m.scansionati(finti)
-                // Con autore ed editore già scritti le righe non crescono quando rispondono i cataloghi.
+                // Con i dati già scritti le righe non crescono quando rispondono i cataloghi.
                 finti.forEachIndexed { i, isbn -> m.modifica(isbn) {
-                    it.copy(titolo = "Libro di prova ${i + 1}", autore = "Autore", editore = "Editore") } }
+                    it.copy(titolo = "Libro di prova ${i + 1}", autore = "Autore", editore = "Editore", stato = Stato.A_MANO) } }
             }
             aspetta("Libro di prova 1")
             schermo.onNode(hasScrollToNodeAction()).performScrollToNode(hasText("Libro di prova 12"))
             schermo.onNodeWithText("Libro di prova 12").performSemanticsAction(SemanticsActions.OnClick)
+            aspetta("Torna alla lista")
+            // Intanto le righe sopra crescono, come quando arrivano i dati cercati.
+            attivita.onActivity { a -> finti.take(11).forEach { isbn -> a.modello().modifica(isbn) {
+                it.copy(titolo = it.titolo + ", con un titolo tanto lungo da occupare per forza più di una riga dello schermo") } } }
             schermo.onNodeWithText("Torna alla lista").performClick()
             aspetta("Libro di prova 12")
             schermo.onNodeWithText("Libro di prova 12").assertIsDisplayed()
