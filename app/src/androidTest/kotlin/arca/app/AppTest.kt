@@ -183,7 +183,7 @@ class AppTest {
             aspetta("Da salvare: 2")
             aspetta("Resta in M/3")
             aspetta("Lo metto in NC")
-            schermo.waitUntil(45_000) {
+            schermo.waitUntil(120_000) { // due cataloghi, ognuno con le sue attese di rete
                 schermo.onAllNodesWithText("Cerco i dati", substring = true).fetchSemanticsNodes().isEmpty()
             }
 
@@ -252,8 +252,19 @@ class AppTest {
             aspetta("Lo sposto in SO")
             fotografa("7_annullato")
 
-            // Elenco: filtro, scelta di più libri, spostamento, eliminazione, modifica, ordine.
+            // Tornando all'elenco la lista si svuota, ma si può riavere; chiudendo la fotocamera resta.
             schermo.onNodeWithText("Indietro").performClick()
+            aspetta("Scansiona libri")
+            aspetta("1503 libri")
+            annulla("Tolti 3 libri dalla lista") { fotografa("7_lista_svuotata") }
+            aspetta("Da salvare: 3")
+            aspetta("Lo sposto in SO")
+            schermo.onNodeWithText("Scansiona ancora").performClick()
+            aspetta("Controlla e salva (3)")
+            schermo.onNodeWithText("Chiudi").performClick()
+            aspetta("Continua: 3 libri da salvare")
+
+            // Elenco: filtro, scelta di più libri, spostamento, eliminazione, modifica, ordine.
             schermo.onNodeWithText("Cerca titolo", substring = true).performTextInput("zibaldone")
             schermo.onNode(hasSetTextAction()).performImeAction()
             aspetta("1500 di 1503")

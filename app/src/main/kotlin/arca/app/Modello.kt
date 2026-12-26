@@ -77,36 +77,6 @@ class Modello(app: Application, private val spazio: Spazio) : AndroidViewModel(a
         private set
     var finestraAggiornamento by mutableStateOf(false)
 
-    init {
-        preparaIndice()
-        if (schermata != Schermata.CHIAVE) sincronizza()
-        viewModelScope.launch {
-            // L'invio in secondo piano finisce senza passare da qui: senza ascoltarlo le modifiche
-            // risulterebbero ancora da inviare. Il primo valore è l'esito di una volta precedente.
-            spazio.invio().drop(1).collect { stato ->
-                aggiorna()
-                if (stato == WorkInfo.State.SUCCEEDED) collegamento = Collegamento.OK
-                if (stato == WorkInfo.State.FAILED) sincronizza() // per sapere che cosa non va
-            }
-        }
-        viewModelScope.launch {
-            var versioneCercata = false
-            while (true) { // quando torna la rete l'app si rimette in pari da sola
-                if (inUso && servizi.reteDisponibile()) {
-                    if (!versioneCercata) try {
-                        nuovaVersione = withContext(Dispatchers.IO) { Aggiornamenti.cerca() }
-                        versioneCercata = true
-                    } catch (_: Exception) { } // si riprova al prossimo giro
-                    if (collegamento == Collegamento.SENZA_RETE ||
-                        collegamento == Collegamento.NON_RISPONDE && attesaDati.scaduta) sincronizza()
-                    if (attesaCataloghi.scaduta || bozze.any { it.stato == Stato.SENZA_RETE })
-                        cerca(bozze.filter { it.stato.inSospeso })
-                }
-                delay(15_000)
-            }
-        }
-    }
-
     fun entra() {
         if (!inUso && schermata != Schermata.CHIAVE) sincronizza()
         inUso = true
@@ -411,21 +381,30 @@ class Modello(app: Application, private val spazio: Spazio) : AndroidViewModel(a
         schermata = Schermata.ELENCO
     }
 
-    /** Riporta il catalogo a prima dell'ultima azione; se era un salvataggio rimette i libri nel gruppo. */
+    /** Si torna all'elenco senza salvare: la lista si svuota, ma con Annulla si può riavere. */
+    fun lasciaLista() {
+        val lasciate = bozze
+        chiudiLista()
+        listaDaCapo()
+        annullabile = Annullabile(if (lasciate.size == 1) "Tolto 1 libro dalla lista" else "Tolti ${lasciate.size} libri dalla lista",
+            emptyList(), lasciate.map { b -> b.titolo.ifBlank { b.isbn.ifEmpty { "Libro senza ISBN" } } }, lasciate)
+    }
+
+    /** Riporta il catalogo a prima dell'ultima azione e rimette nel gruppo i libri che ne erano usciti. */
     fun annulla() {
         val a = annullabile ?: return
         annullabile = null
         registra(a.contrarie)
         if (a.bozze.isEmpty()) return
         salvaBozze(a.bozze + bozze.filter { b -> a.bozze.none { it.id == b.id } })
+        // Una ricerca finita mentre la lista era vuota non ha lasciato traccia: si rifà.
+        cerca(a.bozze.filter { it.stato == Stato.CERCO || it.stato == Stato.DA_CERCARE }, visibile = true)
         listaDaCapo()
         schermata = Schermata.GRUPPO
     }
 
     // Una scrittura alla volta, fuori dallo schermo; non si interrompe se la schermata si chiude.
     private val scrittura = CoroutineScope(Dispatchers.IO.limitedParallelism(1))
-
-    init { scordaSigleVecchie() } // qui e non sopra: usa anche le proprietà dichiarate dopo
 
     private fun salvaBozze(nuove: List<Bozza>) {
         bozze = nuove
@@ -484,5 +463,37 @@ class Modello(app: Application, private val spazio: Spazio) : AndroidViewModel(a
     fun chiudiAggiornamento() {
         finestraAggiornamento = false
         if (Aggiornamenti.fase is Fase.NonRiuscito) Aggiornamenti.fase = Fase.Proposta
+    }
+
+    // In fondo alla classe: il lavoro parte subito e usa anche le proprietà dichiarate fin qui.
+    init {
+        preparaIndice()
+        if (schermata != Schermata.CHIAVE) sincronizza()
+        viewModelScope.launch {
+            // L'invio in secondo piano finisce senza passare da qui: senza ascoltarlo le modifiche
+            // risulterebbero ancora da inviare. Il primo valore è l'esito di una volta precedente.
+            spazio.invio().drop(1).collect { stato ->
+                aggiorna()
+                if (stato == WorkInfo.State.SUCCEEDED) collegamento = Collegamento.OK
+                if (stato == WorkInfo.State.FAILED) sincronizza() // per sapere che cosa non va
+            }
+        }
+        viewModelScope.launch {
+            var versioneCercata = false
+            while (true) { // quando torna la rete l'app si rimette in pari da sola
+                if (inUso && servizi.reteDisponibile()) {
+                    if (!versioneCercata) try {
+                        nuovaVersione = withContext(Dispatchers.IO) { Aggiornamenti.cerca() }
+                        versioneCercata = true
+                    } catch (_: Exception) { } // si riprova al prossimo giro
+                    if (collegamento == Collegamento.SENZA_RETE ||
+                        collegamento == Collegamento.NON_RISPONDE && attesaDati.scaduta) sincronizza()
+                    if (attesaCataloghi.scaduta || bozze.any { it.stato == Stato.SENZA_RETE })
+                        cerca(bozze.filter { it.stato.inSospeso })
+                }
+                delay(15_000)
+            }
+        }
+        scordaSigleVecchie()
     }
 }

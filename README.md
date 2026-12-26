@@ -21,6 +21,10 @@ Serve un telefono con Android 9 o successivo.
 
 In *Impostazioni* tocca *Aggiungi biblioteca*. Con più di una, il menu in cima all'elenco passa dall'una all'altra: ricerca, lista da salvare e chiave restano separate.
 
+### Scansione
+
+I libri scansionati finiscono in una lista da controllare e salvare tutti insieme. Con *Indietro* dalla lista si torna all'elenco e la lista si svuota; *Annulla* la rimette. Chiudendo invece la fotocamera, la lista resta e si riprende con *Continua*.
+
 ### Chiave di accesso
 
 Ogni telefono ha la sua, così se ne perdi uno revochi solo quella. Si crea con l'account GitHub proprietario dei dati:

@@ -46,6 +46,8 @@ fun SchermataGruppo(m: Modello, g: Guscio) {
     val daSalvare = m.bozze.size - aPosto.size
     val pronte = m.bozze.filter { esiti[it.id] is Esito.Pronto && it.id !in aPosto }
     val daVedere = daSalvare - pronte.size
+    val indietro = if (daSalvare > 0) m::lasciaLista else m::chiudiLista
+    BackHandler(scelti.isEmpty(), indietro)
     Column(Modifier.fillMaxSize()) {
         InBiblioteca(g)
         if (scelti.isEmpty()) Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 8.dp).heightIn(min = 52.dp),
@@ -117,7 +119,7 @@ fun SchermataGruppo(m: Modello, g: Guscio) {
             }
             Row(Modifier.padding(12.dp, 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 if (daSalvare > 0)
-                    OutlinedButton({ m.schermata = Schermata.ELENCO }, Modifier.weight(1f)) { Text("Indietro") }
+                    OutlinedButton(indietro, Modifier.weight(1f)) { Text("Indietro") }
                 OutlinedButton({ m.schermata = Schermata.SCANSIONE }, Modifier.weight(1f)) { Text("Scansiona ancora") }
             }
         }
