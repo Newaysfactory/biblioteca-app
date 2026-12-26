@@ -399,6 +399,8 @@ class AppTest {
             schermo.onNodeWithText("X").performSemanticsAction(SemanticsActions.OnClick)
             aspetta("1503 libri")
             fotografa("14_grande_elenco_intero")
+            schermo.onNodeWithText("Cerca titolo", substring = true).performTextInput("gattopardo")
+            aspetta("1 di 1503")
             schermo.onNodeWithText("Il gattopardo").performSemanticsAction(SemanticsActions.OnClick)
             aspetta("Salva modifiche")
             fotografa("14_grande_libro")
