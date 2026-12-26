@@ -170,7 +170,7 @@ class AppTest {
             schermo.onNodeWithText("Torna alla lista").performClick()
             aspetta("Libro di prova 12")
             schermo.onNodeWithText("Libro di prova 12").assertIsDisplayed()
-            schermo.onNodeWithText("Libro di prova 1").assertDoesNotExist()
+            schermo.onNodeWithText("Libro di prova 1,", substring = true).assertDoesNotExist()
             fotografa("3_ritorno_alla_lista")
             tieniPremuto("Libro di prova 12")
             schermo.onNodeWithText("Tutti (16)").performClick()
