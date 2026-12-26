@@ -3,12 +3,11 @@
 App Android per il catalogo di casa: ricerca, scansione degli ISBN, uso senza rete.
 I dati di ogni biblioteca stanno in un repository privato a parte; qui c'è solo il codice.
 
-Istruzioni:
-- telefono Android: [qui sotto](#installazione)
-- Excel sul computer: [Windows](pc/WINDOWS.md) o [Mac](pc/MAC.md)
-- creare una biblioteca nuova: [pc/README.md](pc/README.md#una-biblioteca-nuova)
+- [App Android](#app-android)
+- [Excel sul computer](#excel-sul-computer): [Windows](#windows) e [Mac](#mac)
+- [Creare una biblioteca nuova](pc/README.md#una-biblioteca-nuova)
 
-## Installazione
+## App Android
 
 Serve un telefono con Android 9 o successivo.
 
@@ -40,6 +39,50 @@ La chiave dà accesso ai dati: non condividerla e non scriverla in questo reposi
 ### Aggiornamenti
 
 All'apertura l'app avvisa se c'è una nuova versione: tocca *Aggiorna* e conferma l'installazione. La prima volta Android chiede di autorizzare le installazioni da Biblioteca. Dati e chiave restano al loro posto: non serve disinstallare.
+
+## Excel sul computer
+
+Il catalogo si consulta e si modifica in `Biblioteca.xlsx`, che si sincronizza con GitHub.
+Non serve un account GitHub: bastano l'URL del repository dei dati e un token, da chiedere a chi lo possiede.
+
+### Windows
+
+1. Installa Python e git, un comando alla volta, poi chiudi e riapri il terminale:
+
+       winget install -e --id Python.Python.3.13
+       winget install -e --id Git.Git
+
+2. Scarica [installa.py](https://raw.githubusercontent.com/Newaysfactory/biblioteca-app/main/pc/installa.py) (tasto destro, *Salva con nome*) e aprilo con un doppio clic.
+3. Rispondi alle tre domande:
+   - **URL del repository**: l'indirizzo GitHub dei dati, es. `https://github.com/Newaysfactory/biblioteca-dati`;
+   - **Cartella**: dove installare gli script e dove sarà collocato l'Excel. Premi Invio per quella proposta fra parentesi quadre, oppure scrivine un'altra;
+   - **Token**: incollalo con il tasto destro e premi Invio. Mentre lo incolli non si vede.
+
+### Mac
+
+Si usa LibreOffice.
+
+1. Nel Terminale: `xcode-select --install` (installa git e Python). Installa anche [LibreOffice](https://it.libreoffice.org).
+2. Sempre nel Terminale, un comando alla volta:
+
+       curl -o ~/Downloads/installa.py https://raw.githubusercontent.com/Newaysfactory/biblioteca-app/main/pc/installa.py
+       python3 ~/Downloads/installa.py
+
+3. Rispondi alle tre domande:
+   - **URL del repository**: l'indirizzo GitHub dei dati, es. `https://github.com/Newaysfactory/biblioteca-dati`;
+   - **Cartella**: dove installare gli script e dove sarà collocato l'Excel. Premi Invio per quella proposta fra parentesi quadre, oppure scrivine un'altra;
+   - **Token**: incollalo con Cmd+V e premi Invio. Mentre lo incolli non si vede.
+
+Salvando, LibreOffice chiede il formato: tieni quello di Excel (*Mantieni il formato Excel*).
+
+### Uso
+
+Doppio clic su `Sincronizza biblioteca` (`.cmd` su Windows, `.command` su Mac): prende i dati da GitHub, manda le modifiche fatte in `Biblioteca.xlsx`, lo aggiorna e lo apre.
+La finestra dice che cosa sta facendo ed elenca le variazioni, sia arrivate da GitHub sia fatte in Excel: `+` aggiunto, `*` modificato, `-` eliminato. Resta aperta finché non premi Invio.
+
+Dopo aver modificato il file: salva, chiudi, doppio clic di nuovo. Il programma si aggiorna da solo a ogni sincronizzazione.
+
+Più biblioteche, token, copie precedenti e formato dei dati: [pc/README.md](pc/README.md).
 
 ## Sviluppo
 

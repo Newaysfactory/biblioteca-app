@@ -2,12 +2,9 @@
 
 Il catalogo si consulta e si modifica in `Biblioteca.xlsx`, che si sincronizza con un doppio clic. Le copie precedenti sono in `dati/.sync/copie`.
 
-## Installazione e uso
+Installazione e uso: [Windows](../README.md#windows) e [Mac](../README.md#mac).
 
-- [Windows, con Excel](WINDOWS.md)
-- [Mac, con LibreOffice](MAC.md)
-
-### Più biblioteche
+## Più biblioteche
 
 Rilancia `installa.py` con l'altro repository: ogni biblioteca ha la sua cartella, con il suo Excel e il suo token.
 
