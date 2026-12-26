@@ -115,6 +115,13 @@ def test_due_volte_senza_modifiche(b):
     b.s.esegui()
     b.s.esegui()
     assert b.commit() == prima and foglio.leggi(b.x) == righe
+    # Senza novità il file non si tocca; se differisce anche solo nella forma si riscrive.
+    contenuto = b.x.read_bytes()
+    b.s.esegui()
+    assert b.x.read_bytes() == contenuto and "Biblioteca.xlsx è già aggiornato." in b.uscita
+    b.modifica(("L0001", "Titolo", "  Perché   no? "), ("L0001", "Posizione", "m3"))
+    b.s.esegui()
+    assert b.commit() == prima and foglio.leggi(b.x) == righe
     assert b.remoto() == LIBRI
 
 

@@ -182,8 +182,12 @@ class Sincronizzatore:
                 self.scrivi("Invio le modifiche a GitHub...")
                 if not self.invia(nuovi, messaggio):
                     continue
-            self.scrivi(f"{'Aggiorno' if self.excel.exists() else 'Creo'} {self.excel.name}...")
-            self.sostituisci(provvisorio, nuovi)
+            if self.gia_uguale(provvisorio, nuovi):
+                provvisorio.unlink()
+                self.scrivi(f"{self.excel.name} è già aggiornato.")
+            else:
+                self.scrivi(f"{'Aggiorno' if self.excel.exists() else 'Creo'} {self.excel.name}...")
+                self.sostituisci(provvisorio, nuovi)
             self.scrivi(f"Fatto. Libri in catalogo: {len(nuovi[0])}")
             return
         raise Errore("I dati continuano a cambiare: riprova tra poco.")
@@ -264,6 +268,12 @@ class Sincronizzatore:
             self.scrivi("Nel frattempo i dati sono cambiati: riprovo.")
             return False
         raise Errore(f"Invio a GitHub non riuscito, l'Excel resta com'è:\n{r.stderr.strip()}")
+
+    def gia_uguale(self, provvisorio, dati):
+        """Vero se riscrivere l'Excel non cambierebbe niente, nemmeno le righe scartate o scritte in altro modo."""
+        base = self.stato / "base"
+        return (self.excel.exists() and base.exists() and self.carica(base) == dati
+                and foglio.leggi(self.excel) == foglio.leggi(provvisorio))
 
     def sostituisci(self, provvisorio, dati):
         try:
