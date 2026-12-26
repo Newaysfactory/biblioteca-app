@@ -28,8 +28,9 @@ enum class Collegamento { OK, SENZA_RETE, NON_RISPONDE, CHIAVE, ERRORE;
     val siSistemaDaSolo get() = this == SENZA_RETE || this == NON_RISPONDE
 }
 
-/** L'ultima azione, finché si può annullare. [bozze] sono i libri da rimettere nel gruppo. */
-class Annullabile(val testo: String, val contrarie: List<Operazione>, val bozze: List<Bozza> = emptyList())
+/** L'ultima azione, che si può annullare. [titoli] sono i libri toccati, [bozze] quelli da rimettere nel gruppo. */
+class Annullabile(val testo: String, val contrarie: List<Operazione>, val titoli: List<String> = emptyList(),
+    val bozze: List<Bozza> = emptyList())
 
 /** Tutto ciò che si vede di una biblioteca. */
 class Modello(app: Application, private val spazio: Spazio) : AndroidViewModel(app) {
@@ -53,6 +54,7 @@ class Modello(app: Application, private val spazio: Spazio) : AndroidViewModel(a
         private set
     var sincronizzo by mutableStateOf(false)
         private set
+    private var chiestoOra by mutableStateOf(false)
     var collegamento by mutableStateOf(Collegamento.OK)
         private set
     var scadenzaChiave by mutableStateOf<LocalDate?>(null)
@@ -114,6 +116,14 @@ class Modello(app: Application, private val spazio: Spazio) : AndroidViewModel(a
         inUso = false
     }
 
+    /** Senza risposta l'app riprova da sola ogni tanto: la scritta non deve lampeggiare, a meno che l'abbia chiesto l'utente. */
+    val siVedeCheSincronizza get() = sincronizzo && (chiestoOra || !collegamento.siSistemaDaSolo)
+
+    fun sincronizzaOra() {
+        chiestoOra = true
+        sincronizza()
+    }
+
     fun sincronizza() {
         if (sincronizzo) return
         sincronizzo = true
@@ -135,6 +145,7 @@ class Modello(app: Application, private val spazio: Spazio) : AndroidViewModel(a
             }
             aggiorna()
             sincronizzo = false
+            chiestoOra = false
             cercaBozze()
         }
     }
@@ -224,21 +235,23 @@ class Modello(app: Application, private val spazio: Spazio) : AndroidViewModel(a
 
     fun sposta(id: Set<String>, dove: String) {
         val oggi = LocalDate.now().toString()
-        val ops = libri.filter { it.id in id }.mapNotNull { modifica(it, it.copy(posizione = dove), oggi) }
-        esegui(ops, if (ops.size == 1) "Spostato 1 libro in $dove" else "Spostati ${ops.size} libri in $dove")
+        val mossi = libri.filter { it.id in id && it.posizione != dove }
+        val ops = mossi.mapNotNull { modifica(it, it.copy(posizione = dove), oggi) }
+        esegui(ops, if (ops.size == 1) "Spostato 1 libro in $dove" else "Spostati ${ops.size} libri in $dove", mossi.map { it.titolo })
         scelti = null
     }
 
     fun elimina(id: Set<String>) {
-        val ops = libri.filter { it.id in id }.map { Operazione.Elimina(it.id) }
-        esegui(ops, if (ops.size == 1) "Eliminato 1 libro" else "Eliminati ${ops.size} libri")
+        val tolti = libri.filter { it.id in id }
+        val ops = tolti.map { Operazione.Elimina(it.id) }
+        esegui(ops, if (ops.size == 1) "Eliminato 1 libro" else "Eliminati ${ops.size} libri", tolti.map { it.titolo })
         scelti = null
         schermata = Schermata.ELENCO
     }
 
-    private fun esegui(ops: List<Operazione>, descrizione: String) {
+    private fun esegui(ops: List<Operazione>, descrizione: String, titoli: List<String> = emptyList()) {
         if (ops.isEmpty()) return
-        proponiAnnulla(Annullabile(descrizione, Operazione.contrarie(ops, libri)))
+        annullabile = Annullabile(descrizione, Operazione.contrarie(ops, libri), titoli)
         registra(ops)
     }
 
@@ -284,18 +297,9 @@ class Modello(app: Application, private val spazio: Spazio) : AndroidViewModel(a
     /** Ultimo risultato della scansione, mostrato sotto la fotocamera. */
     var avviso by mutableStateOf<String?>(null)
         private set
+    /** Resta fino all'azione successiva o alla chiusura dell'app. */
     var annullabile by mutableStateOf<Annullabile?>(null)
-    private var scadenza: Job? = null
-
-    /** Si può annullare per mezzo minuto, poi la barra sparisce da sola. */
-    private fun proponiAnnulla(a: Annullabile) {
-        annullabile = a
-        scadenza?.cancel()
-        scadenza = viewModelScope.launch {
-            delay(30_000)
-            annullabile = null
-        }
-    }
+        private set
 
     fun scegliPosizione(p: String) {
         posizione = p
@@ -314,7 +318,6 @@ class Modello(app: Application, private val spazio: Spazio) : AndroidViewModel(a
             else -> "Aggiunti ${nuovi.size} libri"
         }
         if (nuovi.isEmpty()) return 0
-        annullabile = null
         salvaBozze(nuovi.map { Bozza(it, it) } + bozze)
         listaDaCapo()
         cercaBozze()
@@ -323,7 +326,6 @@ class Modello(app: Application, private val spazio: Spazio) : AndroidViewModel(a
 
     fun nuovoSenzaIsbn() {
         val b = Bozza(Libro.nuovoId(), stato = Stato.A_MANO)
-        annullabile = null
         salvaBozze(listOf(b) + bozze)
         listaDaCapo()
         apri(b.id)
@@ -388,9 +390,11 @@ class Modello(app: Application, private val spazio: Spazio) : AndroidViewModel(a
         val ops = operazioni(pronte, esiti, posizione, LocalDate.now().toString())
         val contrarie = Operazione.contrarie(ops, libri)
         registra(ops)
+        val toccati = ops.mapNotNull { (it as? Operazione.Aggiungi)?.libro?.id ?: (it as? Operazione.Modifica)?.id }.toSet()
+        val titoli = libri.filter { it.id in toccati }.map { it.titolo }
         togli(pronte.map { it.id }.toSet())
         listaDaCapo()
-        proponiAnnulla(Annullabile(if (salvati == 1) "Salvato 1 libro" else "Salvati $salvati libri", contrarie, pronte))
+        annullabile = Annullabile(if (salvati == 1) "Salvato 1 libro" else "Salvati $salvati libri", contrarie, titoli, pronte)
         avviso = null
         if (bozze.isEmpty()) {
             // I libri appena salvati devono vedersi in cima, non nascosti da una ricerca precedente.

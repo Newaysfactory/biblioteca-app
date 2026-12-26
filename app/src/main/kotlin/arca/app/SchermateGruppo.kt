@@ -48,9 +48,12 @@ fun SchermataGruppo(m: Modello, g: Guscio) {
     val daVedere = daSalvare - pronte.size
     Column(Modifier.fillMaxSize()) {
         InBiblioteca(g)
-        if (scelti.isEmpty())
-            Text(if (daSalvare == 0) "Niente da salvare" else "Da salvare: $daSalvare", Modifier.padding(16.dp, 12.dp),
+        if (scelti.isEmpty()) Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 8.dp).heightIn(min = 52.dp),
+            verticalAlignment = Alignment.CenterVertically) {
+            Text(if (daSalvare == 0) "Niente da salvare" else "Da salvare: $daSalvare", Modifier.weight(1f),
                 style = MaterialTheme.typography.titleLarge)
+            BottoneAnnulla(m)
+        }
         else Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
             Text(if (scelti.size == 1) "1 scelto" else "${scelti.size} scelti", Modifier.weight(1f),
                 style = MaterialTheme.typography.titleLarge)
@@ -99,7 +102,6 @@ fun SchermataGruppo(m: Modello, g: Guscio) {
             if (daVedere > 0 && pronte.isNotEmpty()) Text(
                 if (daVedere == 1) "1 libro non è pronto e resta qui." else "$daVedere libri non sono pronti e restano qui.",
                 Modifier.padding(16.dp, 8.dp, 16.dp, 0.dp))
-            AvvisoAnnulla(m)
             val stessa = pronte.all { it.posizione == null }
             if (daSalvare == 0) {
                 if (m.bozze.isNotEmpty()) Text(

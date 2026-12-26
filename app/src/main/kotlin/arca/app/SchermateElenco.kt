@@ -68,21 +68,16 @@ fun SchermataElenco(m: Modello, g: Guscio) {
                     "${p.sigla} – ${p.descrizione} (${luoghi[p.sigla] ?: 0})" to { m.filtra(p.sigla) }
                 }, Modifier.weight(1f))
         }
-        Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text(when {
-                scelti != null -> if (scelti.size == 1) "1 scelto" else "${scelti.size} scelti"
-                m.testo.isBlank() && m.filtro == null -> if (m.libri.size == 1) "1 libro" else "${m.libri.size} libri"
-                else -> "${trovati.size} trovati su ${m.libri.size}"
-            }, Modifier.weight(1f), style = MaterialTheme.typography.labelLarge)
-            if (scelti == null) {
-                TextButton(m::sincronizza, enabled = !m.sincronizzo) { Text("Sincronizza") }
-            } else {
-                TextButton({ m.scelti = scelti + trovati.map { it.id } }) { Text("Tutti (${trovati.size})") }
-                TextButton({ m.scelti = null }) { Text("Fine") }
-            }
+        if (scelti == null) RigaStato(m, when {
+            m.testo.isNotBlank() || m.filtro != null -> "${trovati.size} di ${m.libri.size}"
+            m.libri.size == 1 -> "1 libro"
+            else -> "${m.libri.size} libri"
+        }) else Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text(if (scelti.size == 1) "1 scelto" else "${scelti.size} scelti", Modifier.weight(1f),
+                style = MaterialTheme.typography.labelLarge)
+            TextButton({ m.scelti = scelti + trovati.map { it.id } }) { Text("Tutti (${trovati.size})") }
+            TextButton({ m.scelti = null }) { Text("Fine") }
         }
-        if (scelti == null) Text(statoDati(m), Modifier.padding(start = 16.dp, end = 16.dp, bottom = 6.dp),
-            style = MaterialTheme.typography.bodySmall)
         if (m.indice.libri.isEmpty() && m.libri.isNotEmpty()) LinearProgressIndicator(Modifier.fillMaxWidth())
         LazyColumn(Modifier.weight(1f), m.scorrimento) {
             items(trovati, key = { it.id }) { l ->
@@ -103,7 +98,6 @@ fun SchermataElenco(m: Modello, g: Guscio) {
         }
         if (scelti == null) {
             if (!tastiera) {
-                AvvisoAnnulla(m)
                 // Un gruppo lasciato a metà si riprende da qui: da lì si può anche continuare a scansionare.
                 val daSalvare = m.bozze.size - giaAPosto(m).size
                 Button({
@@ -134,7 +128,7 @@ fun SchermataElenco(m: Modello, g: Guscio) {
     }
 }
 
-/** Al massimo un avviso, il più importante, e solo se tocca all'utente fare qualcosa. Il resto è in [statoDati]. */
+/** Al massimo un avviso, il più importante, e solo se tocca all'utente fare qualcosa. Il resto è in [RigaStato]. */
 @Composable
 private fun Avvisi(m: Modello) {
     val v = m.nuovaVersione
@@ -152,12 +146,11 @@ private fun Avvisi(m: Modello) {
 
 fun giorno(d: LocalDate): String = d.format(DateTimeFormatter.ofPattern("d/M/yyyy"))
 
-/** Una riga sola sullo stato dei dati, sempre nello stesso posto. */
+/** Lo stato dei dati per esteso. */
 fun statoDati(m: Modello): String {
     val n = if (m.inAttesa == 1) "1 modifica" else "${m.inAttesa} modifiche"
     return when {
-        // Senza risposta riprova da sola ogni tanto: la scritta non deve lampeggiare.
-        m.sincronizzo && !m.collegamento.siSistemaDaSolo -> "Sincronizzo..."
+        m.siVedeCheSincronizza -> "Sincronizzo..."
         m.inAttesa > 0 && (m.collegamento == Collegamento.OK || m.collegamento == Collegamento.SENZA_RETE) ->
             "$n: partono da sole appena c'è rete"
         m.inAttesa > 0 && m.collegamento == Collegamento.NON_RISPONDE -> "$n al sicuro: GitHub non risponde, riprovo da sola"

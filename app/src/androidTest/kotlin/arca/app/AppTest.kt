@@ -65,6 +65,14 @@ class AppTest {
     private fun tieniPremuto(testo: String) =
         schermo.onNodeWithText(testo).performSemanticsAction(SemanticsActions.OnLongClick)
 
+    /** Annulla dall'elenco, dopo aver controllato che la conferma parli di [azione]. */
+    private fun annulla(azione: String, guarda: () -> Unit = {}) {
+        schermo.onNodeWithText("Annulla").performSemanticsAction(SemanticsActions.OnClick)
+        aspetta(azione)
+        guarda()
+        scegli("Sì, annulla")
+    }
+
     @Test fun elencoRicercaEScansione() {
         val dati = File(contesto.filesDir, "dati").apply { mkdirs() }
         File(dati, "libri.csv").writeText(Csv.libri(listOf(
@@ -93,7 +101,7 @@ class AppTest {
             aspetta("Il gattopardo")
             fotografa("1_elenco")
             schermo.onNodeWithText("Cerca titolo", substring = true).performTextInput("oceano")
-            aspetta("1 trovati su 1503")
+            aspetta("1 di 1503")
             schermo.onNodeWithText("X").performClick()
             aspetta("Il gattopardo")
             fotografa("1_dopo_la_ricerca")
@@ -114,7 +122,7 @@ class AppTest {
             }
             val ricerca = measureTimeMillis {
                 schermo.onNodeWithText("Cerca titolo", substring = true).performTextInput("gattopardo")
-                aspetta("1 trovati su 1503")
+                aspetta("1 di 1503")
             }
             val libri = biblioteca().libri
             val indice = measureTimeMillis { arca.core.Indice(libri) }
@@ -223,7 +231,6 @@ class AppTest {
             schermo.onNodeWithText("Fine").performClick()
             schermo.onNodeWithText("Salva 3 libri").performClick()
 
-            aspetta("Salvati 3 libri")
             aspetta("1504 libri")
             schermo.waitUntil(15_000) { // appena inserito: in cima, e si vede
                 schermo.onAllNodesWithText("Almanacco del nonno").fetchSemanticsNodes().any { it.boundsInRoot.height > 0 }
@@ -235,8 +242,9 @@ class AppTest {
             assertEquals("S2", libro("Almanacco del nonno")?.posizione)
             if (datiNuovi) assertEquals("Mondolibri", libro("Oceano mare")?.editore)
 
-            schermo.onNodeWithText("Annulla").performClick()
+            annulla("Salvati 3 libri") { fotografa("7_conferma") }
             aspetta("Da salvare: 3")
+            schermo.onNodeWithText("Annulla").assertDoesNotExist() // non c'è più niente da annullare
             assertEquals("M/3", libro("1984")?.posizione)
             assertEquals("" to "NC", libro("Oceano mare")?.let { it.isbn to it.posizione })
             assertEquals(null, libro("Almanacco del nonno"))
@@ -248,7 +256,7 @@ class AppTest {
             schermo.onNodeWithText("Indietro").performClick()
             schermo.onNodeWithText("Cerca titolo", substring = true).performTextInput("zibaldone")
             schermo.onNode(hasSetTextAction()).performImeAction()
-            aspetta("1500 trovati su 1503")
+            aspetta("1500 di 1503")
             tieniPremuto("Zibaldone di pensieri, volume 1")
             aspetta("1 scelto")
             schermo.onNodeWithText("Tutti (1500)").performClick()
@@ -260,14 +268,14 @@ class AppTest {
             schermo.onNodeWithText("NC ▾").performClick()
             scegli("M – Studio")
             scegli("Sposta in M")
-            aspetta("Spostati 1499 libri in M")
+            aspetta("Annulla")
             fun quanti(dove: String) = biblioteca().libri.count { it.posizione == dove }
             assertEquals(1499, quanti("M"))
             schermo.onNodeWithText("X").performClick()
             aspetta("1503 libri")
             schermo.onNodeWithText("Tutte le posizioni ▾").performClick()
             scegli("NC – non collocato (2)")
-            aspetta("2 trovati su 1503")
+            aspetta("2 di 1503")
             aspetta("Continua: 3 libri da salvare")
             fotografa("9_filtro")
             tieniPremuto("Oceano mare")
@@ -276,10 +284,9 @@ class AppTest {
             aspetta("Eliminare 2 libri?")
             fotografa("10_elimina")
             schermo.onNode(hasText("Elimina") and hasAnyAncestor(isDialog())).performSemanticsAction(SemanticsActions.OnClick)
-            aspetta("Eliminati 2 libri")
-            assertEquals(1501, biblioteca().libri.size)
-            schermo.onNodeWithText("Annulla").performSemanticsAction(SemanticsActions.OnClick)
-            aspetta("2 trovati su 1503")
+            schermo.waitUntil(15_000) { biblioteca().libri.size == 1501 }
+            annulla("Eliminati 2 libri")
+            aspetta("2 di 1503")
             schermo.onNodeWithText("Solo NC ▾").performClick()
             scegli("Tutte le posizioni")
             aspetta("1503 libri")
@@ -289,7 +296,7 @@ class AppTest {
             aspetta("Volume 1".lowercase())
             schermo.onNodeWithText("Autore ▾").assertExists()
             schermo.onNodeWithText("Cerca titolo", substring = true).performTextInput("gattopardo")
-            aspetta("1 trovati su 1503")
+            aspetta("1 di 1503")
             schermo.onNodeWithText("Il gattopardo").performSemanticsAction(SemanticsActions.OnClick)
             schermo.onNode(hasSetTextAction() and hasText("Categoria")).performScrollTo().performTextReplacement("Romanzo")
             schermo.onNodeWithText("Indietro").performClick()
@@ -297,8 +304,11 @@ class AppTest {
             scegli("Continua a modificare")
             fotografa("11_modifica")
             schermo.onNodeWithText("Salva modifiche").performClick()
+            aspetta("1 di 1503")
+            assertEquals("Romanzo", libro("Il gattopardo")?.categoria)
+            schermo.onNodeWithText("Annulla").performSemanticsAction(SemanticsActions.OnClick)
             aspetta("Modificato «Il gattopardo»")
-            aspetta("1 trovati su 1503")
+            scegli("No")
             assertEquals("Romanzo", libro("Il gattopardo")?.categoria)
 
             // Una seconda biblioteca: dati separati, si passa dall'una all'altra e ognuna si ritrova com'era.
@@ -316,7 +326,7 @@ class AppTest {
             val nonni = Servizi.di(contesto).raccolte.attiva!!.id
             attivita.onActivity { ViewModelProvider(it)[Guscio::class.java].scegli("") }
             schermo.onNodeWithText("Torna all'elenco").performSemanticsAction(SemanticsActions.OnClick)
-            aspetta("1 trovati su 1503")
+            aspetta("1 di 1503")
             schermo.onNodeWithText("Casa ▾").performClick()
             scegli("Nonni")
             aspetta("0 libri")
@@ -338,7 +348,7 @@ class AppTest {
             schermo.onNodeWithText("Nonni ▾").performClick()
             fotografa("16_cambio")
             scegli("Casa")
-            aspetta("1 trovati su 1503") // la ricerca è rimasta
+            aspetta("1 di 1503") // la ricerca è rimasta
             aspetta("Continua: 3 libri da salvare")
             schermo.onNodeWithText("Casa ▾").performClick()
             scegli("Nonni")
@@ -349,7 +359,7 @@ class AppTest {
             schermo.onNodeWithText("Togli dal telefono").performScrollTo().performSemanticsAction(SemanticsActions.OnClick)
             aspetta("1 modifica non ancora inviata")
             scegli("Togli")
-            aspetta("1 trovati su 1503")
+            aspetta("1 di 1503")
             schermo.onNodeWithText("Casa ▾").assertDoesNotExist() // con una sola il menu sparisce
             assertEquals(null, Servizi.di(contesto).spazio(nonni))
             assertEquals(false, File(contesto.filesDir, "biblioteche/$nonni").exists())
@@ -382,8 +392,13 @@ class AppTest {
             aspetta("Torna all'elenco")
             fotografa("14_grande_impostazioni")
             schermo.onNodeWithText("Torna all'elenco").performSemanticsAction(SemanticsActions.OnClick)
-            aspetta("1 trovati su 1503")
+            aspetta("1 di 1503")
+            // La scritta può non starci, il pulsante sì.
+            schermo.onNode(hasText("Annulla") or hasContentDescription("Annulla")).assertIsDisplayed()
             fotografa("14_grande_elenco")
+            schermo.onNodeWithText("X").performSemanticsAction(SemanticsActions.OnClick)
+            aspetta("1503 libri")
+            fotografa("14_grande_elenco_intero")
             schermo.onNodeWithText("Il gattopardo").performSemanticsAction(SemanticsActions.OnClick)
             aspetta("Salva modifiche")
             fotografa("14_grande_libro")

@@ -100,7 +100,7 @@ fun ElencoBiblioteche(m: Modello, g: Guscio) {
             Text(statoDati(m))
             m.scadenzaChiave?.let { Text("La chiave di accesso scade il ${giorno(it)}") }
             FlowRow {
-                TextButton(m::sincronizza, enabled = !m.sincronizzo) { Text("Sincronizza ora") }
+                TextButton(m::sincronizzaOra, enabled = !m.siVedeCheSincronizza) { Text("Sincronizza ora") }
                 TextButton({ m.schermata = Schermata.CHIAVE }) { Text("Cambia chiave") }
                 TextButton({ rinomino = true }) { Text("Rinomina") }
                 TextButton({ tolgo = true }) { Text("Togli dal telefono") }
