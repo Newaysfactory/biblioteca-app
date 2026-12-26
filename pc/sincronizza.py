@@ -303,6 +303,26 @@ def apri(percorso):
         subprocess.run(["open", str(percorso)])
 
 
+# $1: terminale. Aspetta che lo script sia finito, altrimenti macOS chiederebbe conferma. Se dopo 5 secondi c'è ancora
+# qualcosa in corso, la sincronizzazione è partita da un Terminale usato a mano: la finestra resta.
+CHIUDI_FINESTRA = """
+finestra=$(osascript -e "tell application \\"Terminal\\" to get id of first window whose tty of selected tab is \\"$1\\"") || exit
+for _ in $(seq 25); do
+  if [ -z "$(ps -t "${1#/dev/}" -o pid=)" ]; then
+    exec osascript -e "tell application \\"Terminal\\" to close window id $finestra"
+  fi
+  sleep 0.2
+done
+"""
+
+
+def chiudi_terminale():
+    """Sul Mac la finestra resterebbe aperta anche a script finito; su Windows si chiude da sola."""
+    if sys.platform == "darwin" and os.environ.get("TERM_PROGRAM") == "Apple_Terminal" and sys.stdin.isatty():
+        subprocess.Popen(["/bin/bash", "-c", CHIUDI_FINESTRA, "chiudi", os.ttyname(0)], start_new_session=True,
+                         stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+
+
 def aggiorna_programma():
     """Prende le correzioni pubblicate. Vero se è cambiato qualcosa; senza rete si va avanti con quello che c'è."""
     if PROGRAMMA.name != "programma" or "--aggiornato" in sys.argv:
@@ -331,6 +351,7 @@ def main():
         # Qui e non nel file di avvio: quello già installato sui computer non si aggiorna.
         installa.chiedi(f"\nPremi Invio per aprire {s.excel.name}")
         apri(s.excel)
+        chiudi_terminale()
     return 0
 
 
