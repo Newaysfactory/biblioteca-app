@@ -1,33 +1,11 @@
 # Excel su PC e Mac
 
-Doppio clic su `Sincronizza biblioteca`: prende i dati da GitHub, manda le modifiche fatte in `Biblioteca.xlsx`, lo aggiorna e lo apre.
-Dopo aver modificato l'Excel: salva, chiudi, doppio clic di nuovo. Le copie precedenti sono in `dati/.sync/copie`.
+Il catalogo si consulta e si modifica in `Biblioteca.xlsx`, che si sincronizza con un doppio clic. Le copie precedenti sono in `dati/.sync/copie`.
 
-## Installazione
+## Installazione e uso
 
-Non serve un account GitHub: bastano il nome del repository dei dati e un token, da chiedere a chi lo possiede.
-
-### Windows
-
-1. Installa Python e git, un comando alla volta, poi chiudi e riapri il terminale:
-
-       winget install -e --id Python.Python.3.13
-       winget install -e --id Git.Git
-
-2. Scarica [installa.py](https://raw.githubusercontent.com/Newaysfactory/biblioteca-app/main/pc/installa.py) (tasto destro, *Salva con nome*) e aprilo con un doppio clic.
-3. Scrivi il repository (`proprietario/nome`), conferma la cartella e incolla il token (tasto destro; non si vede).
-
-### Mac, con LibreOffice
-
-1. Nel Terminale: `xcode-select --install` (installa git e Python). Installa anche [LibreOffice](https://it.libreoffice.org).
-2. Sempre nel Terminale, un comando alla volta:
-
-       curl -o ~/Downloads/installa.py https://raw.githubusercontent.com/Newaysfactory/biblioteca-app/main/pc/installa.py
-       python3 ~/Downloads/installa.py
-
-3. Scrivi il repository, conferma la cartella e incolla il token (non si vede).
-
-Salvando, LibreOffice chiede il formato: tieni quello di Excel (*Mantieni il formato Excel*).
+- [Windows, con Excel](WINDOWS.md)
+- [Mac, con LibreOffice](MAC.md)
 
 ### Più biblioteche
 

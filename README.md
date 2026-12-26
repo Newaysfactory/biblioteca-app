@@ -2,7 +2,11 @@
 
 App Android per il catalogo di casa: ricerca, scansione degli ISBN, uso senza rete.
 I dati di ogni biblioteca stanno in un repository privato a parte; qui c'è solo il codice.
-Per l'Excel su PC e Mac, e per creare una biblioteca nuova: [pc/README.md](pc/README.md).
+
+Istruzioni:
+- telefono Android: [qui sotto](#installazione)
+- Excel sul computer: [Windows](pc/WINDOWS.md) o [Mac](pc/MAC.md)
+- creare una biblioteca nuova: [pc/README.md](pc/README.md#una-biblioteca-nuova)
 
 ## Installazione
 
