@@ -17,7 +17,7 @@ Serve un telefono con Android 9 o successivo.
 Ogni telefono ha la sua, così se ne perdi uno revochi solo quella. Si crea con l'account GitHub proprietario dei dati:
 
 1. Apri [Fine-grained personal access tokens](https://github.com/settings/personal-access-tokens/new) e dai un nome che ricordi il telefono.
-2. Scegli la scadenza. Quando la chiave scade se ne crea un'altra e si incolla nell'app.
+2. Scegli la scadenza. L'app avvisa due settimane prima: se ne crea un'altra e si incolla al posto della vecchia.
 3. *Repository access*: *Only select repositories*, poi solo `biblioteca-dati`.
 4. *Permissions*: aggiungi *Contents* con accesso *Read and write*.
 5. Genera la chiave e copiala subito: GitHub non la mostra più.

@@ -50,9 +50,39 @@ class CoreTest {
         fun c(f: () -> DatiLibro?) = object : Catalogo { override fun cerca(isbn: String) = f() }
         val dati = DatiLibro("T", "", "", "")
         val rotto = c { throw IOException() }
-        assertEquals(dati, cercaNeiCataloghi("1", listOf(rotto, c { dati })))
-        assertNull(cercaNeiCataloghi("1", listOf(c { null }, c { null })))
-        assertFailsWith<IOException> { cercaNeiCataloghi("1", listOf(rotto, c { null })) }
+        assertEquals(dati, Cataloghi(listOf(rotto, c { dati })).cerca("1"))
+        assertNull(Cataloghi(listOf(c { null }, c { null })).cerca("1"))
+        assertFailsWith<IOException> { Cataloghi(listOf(rotto, c { null })).cerca("1") }
+    }
+
+    @Test fun `catalogo con troppe richieste lasciato in pace`() {
+        var ora = 0L
+        var chiamate = 0
+        val pieno = object : Catalogo {
+            override fun cerca(isbn: String): DatiLibro? { chiamate++; throw TroppeRichieste(30) }
+        }
+        val rotto = object : Catalogo { override fun cerca(isbn: String) = throw IOException() }
+        val c = Cataloghi(listOf(pieno, rotto)) { ora }
+        repeat(5) { assertFailsWith<TroppeRichieste> { c.cerca("1") } }
+        assertEquals(1, chiamate)
+        ora = 30_000
+        assertFailsWith<TroppeRichieste> { c.cerca("1") }
+        assertEquals(2, chiamate)
+        // L'altro catalogo continua a rispondere.
+        val dati = DatiLibro("T", "", "", "")
+        val conAltro = Cataloghi(listOf(pieno, object : Catalogo { override fun cerca(isbn: String) = dati })) { ora }
+        repeat(2) { assertEquals(dati, conAltro.cerca("1")) }
+        assertEquals(3, chiamate)
+    }
+
+    @Test fun `tentativi sempre più radi`() {
+        var ora = 0L
+        val a = Attesa(15, 50) { ora }
+        assertTrue(a.scaduta)
+        fun durata(): Long { val da = ora; repeat(3) { a.guasto() }; while (!a.scaduta) ora++; return ora - da }
+        assertEquals(listOf(15L, 30L, 50L, 50L), List(4) { durata() })
+        a.riuscito()
+        assertEquals(15L, durata())
     }
 
     @Test fun `libri simili`() {
@@ -88,12 +118,16 @@ class CoreTest {
         var primaDiScrivere: () -> Unit = {}
         var codice = 0
         var perdiRisposta = false
+        var corpoGuasto = "{}"
+        var solaLettura = false
+        var scadenza: String? = null
         val server: HttpServer = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0).apply {
             createContext("/") { x ->
                 val pos = x.requestURI.path.endsWith("posizioni.csv")
                 val attuale = if (pos) versionePosizioni else versione
                 val (stato, corpo) = when {
-                    codice != 0 -> codice to "{}"
+                    codice != 0 -> codice to corpoGuasto
+                    solaLettura && x.requestMethod == "PUT" -> 403 to """{"message":"Resource not accessible by personal access token"}"""
                     x.requestMethod == "GET" -> 200 to JSONObject().put("encoding", "base64").put("sha", "$attuale")
                         .put("content", Base64.getMimeEncoder().encodeToString(
                             (if (pos) posizioni else libri).toByteArray())).toString()
@@ -116,6 +150,7 @@ class CoreTest {
                     }
                 }
                 val b = corpo.toByteArray()
+                scadenza?.let { x.responseHeaders.add("GitHub-Authentication-Token-Expiration", it) }
                 x.sendResponseHeaders(stato, b.size.toLong())
                 x.responseBody.use { it.write(b) }
             }
@@ -178,6 +213,43 @@ class CoreTest {
         assertFailsWith<ErroreAccesso> { Biblioteca(cartella()) { g.archivio }.sincronizza() }
         assertFailsWith<ErroreAccesso> { Biblioteca(cartella()) { null }.sincronizza() }
         Unit
+    }
+
+    @Test fun `prova della chiave senza cambiare nulla`() = FintoGitHub(python).use { g ->
+        g.archivio.prova()
+        g.solaLettura = true
+        assertTrue("scrivere" in assertFailsWith<ErroreAccesso> { g.archivio.prova() }.message!!)
+        assertFailsWith<ErroreAccesso> { Archivio("ab\ncd").prova() } // rifiutata prima di chiamare GitHub
+        assertEquals(1 to LEGENDA, g.versionePosizioni to g.posizioni)
+        assertEquals(0, g.scritture)
+    }
+
+    @Test fun `scadenza della chiave`() = FintoGitHub(python).use { g ->
+        val b = Biblioteca(cartella()) { g.archivio }
+        b.sincronizza()
+        assertNull(b.scadenzaChiave)
+        for (s in listOf("2027-01-05 10:20:30 UTC", "2027-01-05 10:20:30 +0100")) {
+            g.scadenza = s
+            b.sincronizza()
+            assertEquals(java.time.LocalDate.of(2027, 1, 5), b.scadenzaChiave)
+        }
+        g.scadenza = "mai"
+        b.sincronizza()
+        assertNull(b.scadenzaChiave)
+    }
+
+    @Test fun `risposta incomprensibile vale come un guasto passeggero`() = FintoGitHub(python).use { g ->
+        val b = Biblioteca(cartella()) { g.archivio }
+        b.registra(listOf(Operazione.Aggiungi(nuovo)))
+        g.codice = 200
+        for (corpo in listOf("<html>guasto</html>", "{}", "")) {
+            g.corpoGuasto = corpo
+            assertFailsWith<IOException>(corpo) { b.sincronizza() }
+            assertEquals(1, b.inAttesa)
+        }
+        g.codice = 0
+        b.sincronizza()
+        assertEquals(0, b.inAttesa)
     }
 
     // --- Gruppo di libri scansionati

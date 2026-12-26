@@ -23,6 +23,8 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import arca.core.*
+import java.time.LocalDate
+import java.time.format.DateTimeFormatter
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
@@ -133,26 +135,33 @@ fun SchermataElenco(m: Modello) {
 @Composable
 private fun Avvisi(m: Modello) {
     val v = m.nuovaVersione
+    val scade = m.scadenzaChiave
     when {
         m.collegamento == Collegamento.CHIAVE ->
             Avviso("Questo telefono non è più collegato al catalogo", "Ricollega") { m.schermata = Schermata.CHIAVE }
         m.collegamento == Collegamento.ERRORE ->
             Avviso("I dati scaricati non si leggono: vedi l'ultima copia buona", "Riprova", m::sincronizza)
+        scade != null && scade <= LocalDate.now().plusDays(14) ->
+            Avviso("La chiave di accesso scade il ${giorno(scade)}", "Sostituisci") { m.schermata = Schermata.CHIAVE }
         v != null -> Avviso("È disponibile la versione ${v.nome.removePrefix("v")}", "Aggiorna", m::installaAggiornamento)
     }
 }
+
+fun giorno(d: LocalDate): String = d.format(DateTimeFormatter.ofPattern("d/M/yyyy"))
 
 /** Una riga sola sullo stato dei dati, sempre nello stesso posto. */
 fun statoDati(m: Modello): String {
     val n = if (m.inAttesa == 1) "1 modifica" else "${m.inAttesa} modifiche"
     return when {
-        // Senza rete riprova da sola ogni tanto: la scritta non deve lampeggiare.
-        m.sincronizzo && m.collegamento != Collegamento.SENZA_RETE -> "Sincronizzo..."
+        // Senza risposta riprova da sola ogni tanto: la scritta non deve lampeggiare.
+        m.sincronizzo && !m.collegamento.siSistemaDaSolo -> "Sincronizzo..."
         m.inAttesa > 0 && (m.collegamento == Collegamento.OK || m.collegamento == Collegamento.SENZA_RETE) ->
             "$n: partono da sole appena c'è rete"
+        m.inAttesa > 0 && m.collegamento == Collegamento.NON_RISPONDE -> "$n al sicuro: GitHub non risponde, riprovo da sola"
         m.inAttesa > 0 -> "$n al sicuro sul telefono"
         m.collegamento == Collegamento.OK -> "Sincronizzato"
         m.collegamento == Collegamento.SENZA_RETE -> "Senza rete: vedi l'ultima copia"
+        m.collegamento == Collegamento.NON_RISPONDE -> "GitHub non risponde: vedi l'ultima copia"
         else -> "Vedi l'ultima copia"
     }
 }

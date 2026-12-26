@@ -1,6 +1,7 @@
 package arca.core
 
 import java.io.IOException
+import java.util.concurrent.ConcurrentHashMap
 import org.json.JSONException
 import org.json.JSONObject
 
@@ -58,6 +59,8 @@ object OpenLibrary : Catalogo {
 private fun interroga(url: String, interpreta: (String) -> DatiLibro?): DatiLibro? {
     val r = Rete.chiama(url)
     if (r.codice == 404) return null
+    if (r.codice == 429 || r.codice == 403 || r.codice == 503 && r.intestazione("Retry-After") != null)
+        throw TroppeRichieste((r.intestazione("Retry-After")?.toLongOrNull() ?: 60).coerceIn(1, 3600))
     if (r.codice != 200) throw IOException("Il catalogo ha risposto ${r.codice}")
     return try {
         interpreta(r.corpo)
@@ -66,16 +69,47 @@ private fun interroga(url: String, interpreta: (String) -> DatiLibro?): DatiLibr
     }
 }
 
-/** Primo risultato utile; se nessuno lo trova e almeno uno non ha risposto, IOException. */
-fun cercaNeiCataloghi(isbn: String, cataloghi: List<Catalogo> = listOf(Sbn, OpenLibrary)): DatiLibro? {
-    var guasto: IOException? = null
-    for (c in cataloghi) {
-        try {
-            c.cerca(isbn)?.let { return it }
-        } catch (e: IOException) {
-            guasto = e
+class Cataloghi(private val elenco: List<Catalogo> = listOf(Sbn, OpenLibrary),
+                private val adesso: () -> Long = System::currentTimeMillis) {
+    private val fermiFino = ConcurrentHashMap<Catalogo, Long>()
+
+    /**
+     * Primo risultato utile; se nessuno lo trova e almeno uno non ha risposto, IOException.
+     * Un catalogo che ha ricevuto troppe richieste non viene richiamato finché non è passato il tempo che chiede.
+     */
+    fun cerca(isbn: String): DatiLibro? {
+        var guasto: IOException? = null
+        for (c in elenco) {
+            val attesa = (fermiFino[c] ?: 0) - adesso()
+            try {
+                if (attesa > 0) throw TroppeRichieste(attesa / 1000 + 1)
+                c.cerca(isbn)?.let { return it }
+            } catch (e: IOException) {
+                if (e is TroppeRichieste && attesa <= 0) fermiFino[c] = adesso() + e.secondi * 1000
+                if (guasto !is TroppeRichieste) guasto = e
+            }
         }
+        guasto?.let { throw it }
+        return null
     }
-    guasto?.let { throw it }
-    return null
+}
+
+/** Quando riprovare da soli: sempre più di rado finché non risponde. */
+class Attesa(private val primo: Long = 15_000, private val massimo: Long = 300_000, private val adesso: () -> Long) {
+    private var dal = 0L
+    private var passo = primo
+
+    val scaduta get() = adesso() >= dal
+
+    /** Più guasti insieme contano come uno. */
+    fun guasto() {
+        if (!scaduta) return
+        dal = adesso() + passo
+        passo = minOf(passo * 2, massimo)
+    }
+
+    fun riuscito() {
+        dal = 0
+        passo = primo
+    }
 }

@@ -1,6 +1,7 @@
 package arca.app
 
 import android.app.Application
+import android.os.SystemClock
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.work.WorkInfo
 import kotlinx.coroutines.delay
@@ -22,8 +23,10 @@ import org.json.JSONArray
 
 enum class Schermata { ELENCO, SCANSIONE, GRUPPO, LIBRO, MODIFICA, IMPOSTAZIONI, CHIAVE }
 
-/** CHIAVE: serve l'utente. SENZA_RETE: si sistema da solo. ERRORE: dati scaricati illeggibili. */
-enum class Collegamento { OK, SENZA_RETE, CHIAVE, ERRORE }
+/** CHIAVE: serve l'utente. SENZA_RETE e NON_RISPONDE (GitHub): si sistemano da soli. ERRORE: dati scaricati illeggibili. */
+enum class Collegamento { OK, SENZA_RETE, NON_RISPONDE, CHIAVE, ERRORE;
+    val siSistemaDaSolo get() = this == SENZA_RETE || this == NON_RISPONDE
+}
 
 /** L'ultima azione, finché si può annullare. [bozze] sono i libri da rimettere nel gruppo. */
 class Annullabile(val testo: String, val contrarie: List<Operazione>, val bozze: List<Bozza> = emptyList())
@@ -50,6 +53,14 @@ class Modello(app: Application) : AndroidViewModel(app) {
         private set
     var collegamento by mutableStateOf(Collegamento.OK)
         private set
+    var scadenzaChiave by mutableStateOf<LocalDate?>(null)
+        private set
+    private val attesaDati = Attesa(adesso = SystemClock::elapsedRealtime)
+    private val attesaCataloghi = Attesa(adesso = SystemClock::elapsedRealtime)
+    private val cataloghi = Cataloghi()
+    /** Poche ricerche alla volta: tante insieme farebbero superare il limite dei cataloghi. */
+    private val ricerche = Dispatchers.IO.limitedParallelism(3)
+    private val inRicerca = mutableSetOf<String>()
     /** Spiegazione da mostrare accanto alla chiave di accesso. */
     var problema by mutableStateOf<String?>(null)
     var bozze by mutableStateOf(leggiBozze())
@@ -80,7 +91,10 @@ class Modello(app: Application) : AndroidViewModel(app) {
                         nuovaVersione = withContext(Dispatchers.IO) { Aggiornamenti.cerca() }
                         versioneCercata = true
                     } catch (_: Exception) { } // si riprova al prossimo giro
-                    if (collegamento == Collegamento.SENZA_RETE) sincronizza()
+                    if (collegamento == Collegamento.SENZA_RETE ||
+                        collegamento == Collegamento.NON_RISPONDE && attesaDati.scaduta) sincronizza()
+                    if (attesaCataloghi.scaduta || bozze.any { it.stato == Stato.SENZA_RETE })
+                        cerca(bozze.filter { it.stato.inSospeso })
                 }
                 delay(15_000)
             }
@@ -94,13 +108,15 @@ class Modello(app: Application) : AndroidViewModel(app) {
             problema = null
             collegamento = try {
                 withContext(Dispatchers.IO) { biblioteca.sincronizza() }
+                attesaDati.riuscito()
                 Collegamento.OK
             } catch (e: ErroreAccesso) {
                 problema = e.message
                 Collegamento.CHIAVE
             } catch (e: IOException) {
                 if (biblioteca.inAttesa > 0) servizi.inviaAppenaPossibile()
-                Collegamento.SENZA_RETE
+                attesaDati.guasto()
+                if (servizi.reteDisponibile()) Collegamento.NON_RISPONDE else Collegamento.SENZA_RETE
             } catch (e: Exception) {
                 Collegamento.ERRORE
             }
@@ -128,6 +144,7 @@ class Modello(app: Application) : AndroidViewModel(app) {
             scordaSigleVecchie()
         }
         inAttesa = biblioteca.inAttesa
+        scadenzaChiave = biblioteca.scadenzaChiave
     }
 
     /** Una sigla rinominata nella legenda non deve tornare in catalogo da una scelta fatta prima. */
@@ -221,13 +238,14 @@ class Modello(app: Application) : AndroidViewModel(app) {
         provoChiave = true
         viewModelScope.launch {
             problema = try {
-                withContext(Dispatchers.IO) { Archivio(testo.trim()).leggi("posizioni.csv") }
+                withContext(Dispatchers.IO) { Archivio(testo.trim()).prova() }
                 servizi.chiave.salva(testo.trim())
                 schermata = Schermata.ELENCO
                 sincronizza()
                 null
             } catch (e: IOException) {
-                "Serve la rete per provare la chiave"
+                if (servizi.reteDisponibile()) "GitHub non risponde: la chiave non è stata provata né salvata. Riprova più tardi."
+                else "Serve la rete per provare la chiave"
             } catch (e: Exception) {
                 e.message
             }
@@ -303,16 +321,34 @@ class Modello(app: Application) : AndroidViewModel(app) {
         schermata = Schermata.LIBRO
     }
 
-    fun cercaBozze() {
-        bozze.filter { it.stato == Stato.DA_CERCARE || it.stato == Stato.SENZA_RETE }.forEach { b ->
-            modifica(b.id) { it.copy(stato = Stato.CERCO) }
+    /** Cerca i libri appena scansionati. Quelli rimasti in sospeso li riprova il giro periodico. */
+    private fun cercaBozze() = cerca(bozze.filter { it.stato == Stato.DA_CERCARE }, visibile = true)
+
+    fun riprova(id: String) = cerca(bozze.filter { it.id == id }, visibile = true)
+
+    /** [visibile]: mostra che sta cercando. I tentativi automatici non devono far cambiare la schermata a ogni giro. */
+    private fun cerca(quali: List<Bozza>, visibile: Boolean = false) {
+        val nuove = quali.filter { it.id !in inRicerca }
+        if (nuove.isEmpty()) return
+        inRicerca += nuove.map { it.id }
+        if (visibile) modifica(nuove.map { it.id }.toSet()) { it.copy(stato = Stato.CERCO) }
+        nuove.forEach { b ->
             viewModelScope.launch {
                 val esito = try {
-                    withContext(Dispatchers.IO) { cercaNeiCataloghi(b.isbn) }
+                    withContext(ricerche) { cataloghi.cerca(b.isbn) }
                 } catch (e: IOException) {
-                    modifica(b.id) { it.copy(stato = Stato.SENZA_RETE) }
+                    attesaCataloghi.guasto()
+                    val stato = when {
+                        !servizi.reteDisponibile() -> Stato.SENZA_RETE
+                        e is TroppeRichieste -> Stato.TROPPE_RICHIESTE
+                        else -> Stato.NON_RISPONDE
+                    }
+                    if (bozze.any { it.id == b.id && it.stato != stato }) modifica(b.id) { it.copy(stato = stato) }
                     return@launch
+                } finally {
+                    inRicerca -= b.id
                 }
+                attesaCataloghi.riuscito()
                 // Ciò che è già stato scritto a mano resta.
                 modifica(b.id) {
                     if (esito == null) it.copy(stato = Stato.NON_TROVATO)

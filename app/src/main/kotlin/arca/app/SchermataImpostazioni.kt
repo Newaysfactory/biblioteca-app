@@ -53,6 +53,7 @@ fun SchermataImpostazioni(m: Modello) {
             Sezione("Catalogo")
             Text(statoDati(m))
             TextButton(m::sincronizza, enabled = !m.sincronizzo) { Text("Sincronizza ora") }
+            m.scadenzaChiave?.let { Text("La chiave di accesso scade il ${giorno(it)}") }
             TextButton({ m.schermata = Schermata.CHIAVE }) { Text("Cambia chiave di accesso") }
 
             Sezione("App")

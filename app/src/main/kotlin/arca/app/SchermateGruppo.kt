@@ -142,8 +142,12 @@ private fun descrivi(b: Bozza, esito: Esito): String = when (esito) {
         "Già in catalogo" + if (cambia.isEmpty()) "" else ", " + cambia.joinToString(" e ")
     }
     is Esito.Dubbio -> "Forse c'è già: tocca per scegliere"
-    Esito.SenzaTitolo -> if (b.stato == Stato.SENZA_RETE) "Senza rete: tocca per riprovare o scrivere i dati"
-        else "Non trovato: tocca per scrivere il titolo"
+    Esito.SenzaTitolo -> when (b.stato) {
+        Stato.SENZA_RETE -> "Senza rete: cerco i dati appena torna"
+        Stato.NON_RISPONDE -> "I cataloghi non rispondono: riprovo da sola"
+        Stato.TROPPE_RICHIESTE -> "Troppe ricerche in poco tempo: riprovo da sola"
+        else -> "Non trovato: tocca per scrivere il titolo"
+    }
     Esito.InCorso -> "Cerco i dati..."
 }
 
@@ -231,9 +235,13 @@ fun SchermataLibro(m: Modello) {
                     }
                 }
                 Esito.InCorso -> Text("Cerco i dati...")
-                Esito.SenzaTitolo -> if (b.stato == Stato.SENZA_RETE) {
-                    Text("I cataloghi non rispondono. Puoi lasciarlo nella lista e riprovare, o scrivere tu i dati.")
-                    OutlinedButton(m::cercaBozze) { Text("Riprova ora") }
+                Esito.SenzaTitolo -> if (b.stato.inSospeso) {
+                    Text(when (b.stato) {
+                        Stato.SENZA_RETE -> "Manca la rete."
+                        Stato.TROPPE_RICHIESTE -> "I cataloghi hanno ricevuto troppe ricerche in poco tempo e chiedono di aspettare."
+                        else -> "I cataloghi non rispondono."
+                    } + " Puoi lasciarlo nella lista, l'app riprova da sola, oppure scrivere tu i dati.")
+                    OutlinedButton({ m.riprova(b.id) }) { Text("Riprova ora") }
                 } else if (b.isbn.isNotEmpty()) Text("Non trovato nei cataloghi: scrivi tu i dati. Basta il titolo.")
                 else Text("Basta il titolo, il resto è facoltativo.")
                 Esito.Nuovo -> {}

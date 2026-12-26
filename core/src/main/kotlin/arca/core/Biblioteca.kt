@@ -2,6 +2,7 @@ package arca.core
 
 import java.io.File
 import java.io.IOException
+import java.time.LocalDate
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -97,6 +98,10 @@ class Biblioteca(private val cartella: File, private val archivio: () -> Archivi
     val posizioni: List<Posizione> @Synchronized get() = coda.fold(posizioniRemote) { p, op -> op.applicaPosizioni(p) }
     val inAttesa: Int @Synchronized get() = coda.size
 
+    /** Quando scade la chiave di accesso; null finché GitHub non lo dice. */
+    @Volatile var scadenzaChiave: LocalDate? = null
+        private set
+
     @Synchronized
     fun registra(ops: List<Operazione>) = salvaCoda(coda + ops)
 
@@ -107,6 +112,7 @@ class Biblioteca(private val cartella: File, private val archivio: () -> Archivi
         // Prima le posizioni: nessun libro deve usarne una che nella legenda non c'è.
         val nuovePosizioni = invia(a, POSIZIONI, Csv::posizioni, Csv::posizioni, daInviare) { op, p -> op.applicaPosizioni(p) }
         val nuoviLibri = invia(a, LIBRI, Csv::libri, Csv::libri, daInviare) { op, l -> op.applica(l) }
+        scadenzaChiave = a.scadenza
         synchronized(this) {
             file(LIBRI).scrivi(Csv.libri(nuoviLibri))
             file(POSIZIONI).scrivi(Csv.posizioni(nuovePosizioni))

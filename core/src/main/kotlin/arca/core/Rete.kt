@@ -5,7 +5,12 @@ import java.io.IOException
 import java.net.HttpURLConnection
 import java.net.URI
 
-class Risposta(val codice: Int, val corpo: String)
+class Risposta(val codice: Int, val corpo: String, private val intestazioni: Map<String, String> = emptyMap()) {
+    fun intestazione(nome: String) = intestazioni[nome.lowercase()]
+}
+
+/** Il servizio chiede di aspettare: per [secondi] non va richiamato. */
+class TroppeRichieste(val secondi: Long) : IOException("Troppe richieste: riprova più tardi")
 
 /** La chiave di accesso manca, è scaduta o non vede il repository. */
 class ErroreAccesso(messaggio: String) : Exception(messaggio)
@@ -31,7 +36,8 @@ object Rete {
             }
             val codice = c.responseCode
             val flusso = if (codice < 400) c.inputStream else c.errorStream
-            return Risposta(codice, flusso?.use { it.readBytes().toString(Charsets.UTF_8) } ?: "")
+            return Risposta(codice, flusso?.use { it.readBytes().toString(Charsets.UTF_8) } ?: "",
+                c.headerFields.filterKeys { it != null }.map { (k, v) -> k.lowercase() to v.last() }.toMap())
         } finally {
             c.disconnect()
         }

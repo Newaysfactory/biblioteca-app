@@ -2,7 +2,11 @@ package arca.core
 
 import org.json.JSONObject
 
-enum class Stato { DA_CERCARE, CERCO, TROVATO, NON_TROVATO, SENZA_RETE, A_MANO }
+enum class Stato { DA_CERCARE, CERCO, TROVATO, NON_TROVATO, SENZA_RETE, NON_RISPONDE, TROPPE_RICHIESTE, A_MANO;
+
+    /** Nessun catalogo ha ancora potuto rispondere: si riprova da soli. */
+    val inSospeso get() = this == SENZA_RETE || this == NON_RISPONDE || this == TROPPE_RICHIESTE
+}
 
 /** Libro scansionato o scritto a mano, non ancora salvato in catalogo. */
 data class Bozza(
