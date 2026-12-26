@@ -9,7 +9,8 @@ export GIT_AUTHOR_NAME=Prova GIT_AUTHOR_EMAIL=prova@example.com GIT_COMMITTER_NA
 
 # Dati inventati e programma preso da questa copia.
 git init -q -b main "$P/tel"
-cp "$QUI/core/src/test/resources/da_python.csv" "$P/tel/libri.csv"
+# Lo spazio iniziale serve solo ai test dei CSV: dall'Excel verrebbe tolto.
+sed 's/^L0004,, /L0004,,/' "$QUI/core/src/test/resources/da_python.csv" > "$P/tel/libri.csv"
 cd "$P"
 python3 - "$QUI/pc" <<'P'
 import sys

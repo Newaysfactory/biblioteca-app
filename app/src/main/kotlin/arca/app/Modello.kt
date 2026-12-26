@@ -63,6 +63,8 @@ class Modello(app: Application, private val spazio: Spazio) : AndroidViewModel(a
     /** Poche ricerche alla volta: tante insieme farebbero superare il limite dei cataloghi. */
     private val ricerche = Dispatchers.IO.limitedParallelism(3)
     private val inRicerca = mutableSetOf<String>()
+    /** Quelle non in uso restano ferme; le loro modifiche partono comunque in secondo piano. */
+    private var inUso = true
     /** Spiegazione da mostrare accanto alla chiave di accesso. */
     var problema by mutableStateOf<String?>(null)
     var bozze by mutableStateOf(leggiBozze())
@@ -102,9 +104,6 @@ class Modello(app: Application, private val spazio: Spazio) : AndroidViewModel(a
             }
         }
     }
-
-    /** Quelle non in uso restano ferme; le loro modifiche partono comunque in secondo piano. */
-    private var inUso = true
 
     fun entra() {
         if (!inUso && schermata != Schermata.CHIAVE) sincronizza()
