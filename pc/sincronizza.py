@@ -182,7 +182,7 @@ class Sincronizzatore:
                 self.scrivi("Invio le modifiche a GitHub...")
                 if not self.invia(nuovi, messaggio):
                     continue
-            self.scrivi(f"Aggiorno {self.excel.name}...")
+            self.scrivi(f"{'Aggiorno' if self.excel.exists() else 'Creo'} {self.excel.name}...")
             self.sostituisci(provvisorio, nuovi)
             self.scrivi(f"Fatto. Libri in catalogo: {len(nuovi[0])}")
             return

@@ -155,7 +155,9 @@ class AppTest {
                 val m = a.modello()
                 val finti = (1..15).map { conControllo("97888999${1000 + it}") }
                 m.scansionati(finti)
-                finti.forEachIndexed { i, isbn -> m.modifica(isbn) { it.copy(titolo = "Libro di prova ${i + 1}") } }
+                // Con autore ed editore già scritti le righe non crescono quando rispondono i cataloghi.
+                finti.forEachIndexed { i, isbn -> m.modifica(isbn) {
+                    it.copy(titolo = "Libro di prova ${i + 1}", autore = "Autore", editore = "Editore") } }
             }
             aspetta("Libro di prova 1")
             schermo.onNode(hasScrollToNodeAction()).performScrollToNode(hasText("Libro di prova 12"))

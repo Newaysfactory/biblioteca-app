@@ -59,7 +59,7 @@ libreoffice() { # riapre e salva il file, come farebbe l'utente
   mv "$P/lo/Biblioteca.xlsx" "$P/Biblioteca.xlsx"
 }
 
-attendi "Nessuna modifica" "$(sincronizza)"
+attendi "Creo Biblioteca.xlsx" "$(sincronizza)"
 libreoffice
 attendi "Nessuna modifica" "$(sincronizza)"
 
