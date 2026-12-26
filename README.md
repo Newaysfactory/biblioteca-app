@@ -88,7 +88,14 @@ Per i Mac su cui `xcode-select --install` o Xcode non funzionano, per esempio un
        python3 --version
        git --version
 
-   Devono comparire `Python 3.13.11` e `git version 2.33.0`. I due percorsi della prima risposta non devono cominciare con `/usr/bin`: quelli sono i comandi di Apple, che chiedono Xcode. Se succede, scrivi questo comando, chiudi e riapri il Terminale e ricontrolla:
+   Le risposte **devono** essere queste:
+
+       /usr/local/bin/python3
+       /usr/local/bin/git
+       Python 3.13.11
+       git version 2.33.0
+
+   Se anche uno solo dei due percorsi è diverso, scrivi questo comando, chiudi e riapri il Terminale e ricontrolla:
 
        echo 'export PATH="/usr/local/bin:$PATH"' | tee -a ~/.zprofile ~/.bash_profile
 
