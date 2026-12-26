@@ -56,7 +56,6 @@ fun SchermataGruppo(m: Modello, g: Guscio) {
             verticalAlignment = Alignment.CenterVertically) {
             Text(if (daSalvare == 0) "Niente da salvare" else "Da salvare: $daSalvare", Modifier.weight(1f),
                 style = MaterialTheme.typography.titleLarge)
-            BottoneAnnulla(m)
         }
         else Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
             Text(if (scelti.size == 1) "1 scelto" else "${scelti.size} scelti", Modifier.weight(1f),

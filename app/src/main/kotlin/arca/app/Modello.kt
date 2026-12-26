@@ -381,7 +381,7 @@ class Modello(app: Application, private val spazio: Spazio) : AndroidViewModel(a
         schermata = Schermata.ELENCO
     }
 
-    /** Si torna all'elenco senza salvare: la lista si svuota, ma con Annulla si può riavere. */
+    /** Si torna all'elenco senza salvare: la lista si svuota, ma annullando dalle impostazioni si può riavere. */
     fun lasciaLista() {
         val lasciate = bozze
         chiudiLista()
@@ -395,6 +395,7 @@ class Modello(app: Application, private val spazio: Spazio) : AndroidViewModel(a
         val a = annullabile ?: return
         annullabile = null
         registra(a.contrarie)
+        schermata = Schermata.ELENCO
         if (a.bozze.isEmpty()) return
         salvaBozze(a.bozze + bozze.filter { b -> a.bozze.none { it.id == b.id } })
         // Una ricerca finita mentre la lista era vuota non ha lasciato traccia: si rifà.

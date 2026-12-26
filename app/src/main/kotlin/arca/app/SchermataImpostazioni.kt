@@ -37,6 +37,9 @@ fun SchermataImpostazioni(m: Modello, g: Guscio) {
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(16.dp)) {
             Text("Impostazioni", style = MaterialTheme.typography.titleLarge)
 
+            Sezione("Ultima modifica")
+            UltimaModifica(m)
+
             Sezione("Dimensione di testo e pulsanti")
             listOf("Normale" to false, "Grande" to true).forEach { (nome, valore) ->
                 Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).selectable(grande == valore, role = Role.RadioButton) {
@@ -74,6 +77,31 @@ fun SchermataImpostazioni(m: Modello, g: Guscio) {
         }
     }
     if (nuova) NuovaPosizione(m, { nuova = false }) { nuova = false }
+}
+
+/** L'ultima azione e il pulsante per annullarla. Resta a lungo, perciò prima mostra i libri e chiede conferma. */
+@Composable
+private fun UltimaModifica(m: Modello) {
+    val a = m.annullabile
+    if (a == null) {
+        Text("Niente da annullare")
+        return
+    }
+    var chiedo by remember(a) { mutableStateOf(false) }
+    Text(a.testo)
+    TextButton({ chiedo = true }) { Text("Annulla ultima modifica") }
+    if (chiedo) AlertDialog({ chiedo = false }, title = { Text("Annullare l'ultima modifica?") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(a.testo)
+                if (a.titoli.isNotEmpty()) Text(a.titoli.take(5).joinToString("\n") { "• $it" } +
+                    if (a.titoli.size > 5) "\ne altri ${a.titoli.size - 5}" else "")
+                if (a.bozze.isNotEmpty())
+                    Text(if (a.bozze.size == 1) "Tornerà nella lista da salvare." else "Torneranno nella lista da salvare.")
+            }
+        },
+        confirmButton = { TextButton({ chiedo = false; m.annulla() }) { Text("Sì, annulla") } },
+        dismissButton = { TextButton({ chiedo = false }) { Text("No") } })
 }
 
 @Composable

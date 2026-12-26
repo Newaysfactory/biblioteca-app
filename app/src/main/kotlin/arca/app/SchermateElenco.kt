@@ -223,7 +223,7 @@ private fun ConfermaElimina(m: Modello, id: Set<String>, chiudi: () -> Unit) {
     AlertDialog(chiudi, title = { Text(if (libri.size == 1) "Eliminare 1 libro?" else "Eliminare ${libri.size} libri?") },
         text = {
             Text(libri.take(5).joinToString("\n") { "• ${it.titolo}" } +
-                (if (libri.size > 5) "\ne altri ${libri.size - 5}" else "") + "\n\nSubito dopo puoi ancora annullare.")
+                (if (libri.size > 5) "\ne altri ${libri.size - 5}" else "") + "\n\nPuoi ancora annullare, dalle impostazioni.")
         },
         confirmButton = {
             TextButton({ chiudi(); m.elimina(id) }, colors = ButtonDefaults.textButtonColors(

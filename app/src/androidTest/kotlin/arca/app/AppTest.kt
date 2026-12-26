@@ -66,9 +66,18 @@ class AppTest {
     private fun tieniPremuto(testo: String) =
         schermo.onNodeWithText(testo).performSemanticsAction(SemanticsActions.OnLongClick)
 
-    /** Annulla dall'elenco, dopo aver controllato che la conferma parli di [azione]. */
+    private fun apriAnnulla() {
+        schermo.onNodeWithText("Annulla").assertDoesNotExist() // sta solo nelle impostazioni
+        schermo.onNodeWithContentDescription("Impostazioni").performSemanticsAction(SemanticsActions.OnClick)
+        aspetta("Ultima modifica")
+        fotografa("7_impostazioni")
+        scegli("Annulla ultima modifica")
+        aspetta("Annullare l'ultima modifica?")
+    }
+
+    /** Annulla dalle impostazioni, dopo aver controllato che la conferma parli di [azione]. */
     private fun annulla(azione: String, guarda: () -> Unit = {}) {
-        schermo.onNodeWithText("Annulla").performSemanticsAction(SemanticsActions.OnClick)
+        apriAnnulla()
         aspetta(azione)
         guarda()
         scegli("Sì, annulla")
@@ -251,7 +260,6 @@ class AppTest {
 
             annulla("Salvati 3 libri") { fotografa("7_conferma") }
             aspetta("Da salvare: 3")
-            schermo.onNodeWithText("Annulla").assertDoesNotExist() // non c'è più niente da annullare
             assertEquals("M/3", libro("1984")?.posizione)
             assertEquals("" to "NC", libro("Oceano mare")?.let { it.isbn to it.posizione })
             assertEquals(null, libro("Almanacco del nonno"))
@@ -286,9 +294,7 @@ class AppTest {
             schermo.onNodeWithText("NC ▾").performClick()
             scegli("M – Studio")
             scegli("Sposta in M")
-            aspetta("Annulla")
-            fun quanti(dove: String) = biblioteca().libri.count { it.posizione == dove }
-            assertEquals(1499, quanti("M"))
+            schermo.waitUntil(15_000) { biblioteca().libri.count { it.posizione == "M" } == 1499 }
             schermo.onNodeWithText("X").performClick()
             aspetta("1503 libri")
             schermo.onNodeWithText("Tutte le posizioni ▾").performClick()
@@ -324,13 +330,12 @@ class AppTest {
             schermo.onNodeWithText("Salva modifiche").performClick()
             aspetta("1 di 1503")
             assertEquals("Romanzo", libro("Il gattopardo")?.categoria)
-            schermo.onNodeWithText("Annulla").performSemanticsAction(SemanticsActions.OnClick)
+            apriAnnulla()
             aspetta("Modificato «Il gattopardo»")
             scegli("No")
             assertEquals("Romanzo", libro("Il gattopardo")?.categoria)
 
             // Una seconda biblioteca: dati separati, si passa dall'una all'altra e ognuna si ritrova com'era.
-            schermo.onNodeWithContentDescription("Impostazioni").performSemanticsAction(SemanticsActions.OnClick)
             aspetta("Newaysfactory/biblioteca-dati")
             schermo.onNodeWithText("Aggiungi biblioteca").performScrollTo().performSemanticsAction(SemanticsActions.OnClick)
             schermo.onNode(hasSetTextAction() and hasText("Repository", substring = true)).performTextInput("senza barra")
@@ -411,8 +416,6 @@ class AppTest {
             fotografa("14_grande_impostazioni")
             schermo.onNodeWithText("Torna all'elenco").performSemanticsAction(SemanticsActions.OnClick)
             aspetta("1 di 1503")
-            // La scritta può non starci, il pulsante sì.
-            schermo.onNode(hasText("Annulla") or hasContentDescription("Annulla")).assertIsDisplayed()
             fotografa("14_grande_elenco")
             schermo.onNodeWithText("X").performSemanticsAction(SemanticsActions.OnClick)
             aspetta("1503 libri")

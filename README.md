@@ -22,7 +22,7 @@ In *Impostazioni* tocca *Aggiungi biblioteca*. Con più di una, il menu in cima 
 
 ### Scansione
 
-I libri scansionati finiscono in una lista da controllare e salvare tutti insieme. Con *Indietro* dalla lista si torna all'elenco e la lista si svuota; *Annulla* la rimette. Chiudendo invece la fotocamera, la lista resta e si riprende con *Continua*.
+I libri scansionati finiscono in una lista da controllare e salvare tutti insieme. Con *Indietro* dalla lista si torna all'elenco e la lista si svuota; per riaverla, *Impostazioni* → *Annulla ultima modifica*, che vale anche per salvataggi, spostamenti, modifiche ed eliminazioni. Chiudendo invece la fotocamera, la lista resta e si riprende con *Continua*.
 
 ### Chiave di accesso
 
