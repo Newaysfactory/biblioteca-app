@@ -1,6 +1,6 @@
 """Prepara la sincronizzazione dell'Excel su un computer, con un token al posto dell'account GitHub.
 
-Questo file funziona anche da solo: `python installa.py [proprietario/repository] [cartella]` scarica il resto.
+Questo file funziona anche da solo: `python installa.py [url del repository] [cartella]` scarica il resto.
 Si può rilanciare senza danni; una cartella per ogni biblioteca.
 """
 import getpass
@@ -13,6 +13,7 @@ from pathlib import Path
 
 SITO = "https://github.com"
 PROGRAMMA = "https://github.com/Newaysfactory/biblioteca-app.git"
+ESEMPIO = "https://github.com/Newaysfactory/biblioteca-dati"
 UTENTE = "x-access-token"  # con un token GitHub non guarda il nome
 WINDOWS = sys.platform == "win32"
 AIUTO = "manager" if WINDOWS else "osxkeychain"  # Gestione credenziali di Windows, Portachiavi del Mac
@@ -239,14 +240,14 @@ def main():
         return "Serve Python 3.9 o successivo."
     if not shutil.which("git"):
         return "Manca git: installalo e riprova."
-    scritto = sys.argv[1] if len(sys.argv) > 1 else chiedi("Repository dei dati (proprietario/nome)")
+    scritto = sys.argv[1] if len(sys.argv) > 1 else chiedi(f"URL del repository, es. {ESEMPIO}")
     repo = normalizza_repo(scritto)
     if not repo:
-        return "Serve il repository dei dati, scritto come proprietario/nome."
+        return f"Serve l'URL del repository dei dati, es. {ESEMPIO}"
     if len(sys.argv) > 2:
         cartella = Path(sys.argv[2]).expanduser().resolve()
     else:
-        scelta = chiedi("Cartella", str(scegli_cartella(repo, Path.home())))
+        scelta = chiedi("Cartella in cui installare gli script e in cui sarà collocato l'Excel", str(scegli_cartella(repo, Path.home())))
         if not scelta:
             return "Installazione interrotta."
         cartella = Path(scelta).expanduser().resolve()

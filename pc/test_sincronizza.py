@@ -158,6 +158,21 @@ def test_aggiunta_non_doppia_se_excel_non_sostituito(b, monkeypatch):
     assert len(b.remoto()) == 4
 
 
+def test_dice_che_cosa_cambia(b):
+    b.telefono([{**LIBRI[0], "posizione": "M/3"}, LIBRI[1], LIBRI[2], libro("L0004", "Dal telefono", "Rossi")])
+    b.modifica(("L0003", "Editore", ""), ("L0002", "Elimina", "x"), (None, "Titolo", "Dall'Excel"))
+    b.risposte = [1]
+    b.uscita.clear()
+    b.s.esegui()
+    testo = "\n".join(b.uscita)
+    da_github, da_excel = testo.split("Modifiche fatte in Excel: 1 aggiunti, 1 modificati, 1 eliminati\n")
+    assert "  * «Perché no?»: posizione M3 → M/3\n  + «Dal telefono» di Rossi, in NC\n" in da_github
+    assert da_excel.startswith("  * «1984»: editore Ed, \"uno\" → (vuoto)\n  + «Dall'Excel», in NC\n  - «=1+1»\n")
+    b.uscita.clear()
+    b.s.esegui()
+    assert "Nessuna novità da GitHub." in b.uscita and "Nessuna modifica in Excel da inviare." in b.uscita
+
+
 def test_isbn_gia_presente(b):
     b.modifica((None, "ISBN", "9788804668237"))
     b.modifica((None, "Titolo", "1984 bis"))

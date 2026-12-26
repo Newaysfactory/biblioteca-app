@@ -17,6 +17,7 @@ PROGRAMMA = Path(__file__).resolve().parent.parent
 DATI = PROGRAMMA.parent / "dati"
 FILE = (("libri.csv", CAMPI_LIBRO), ("posizioni.csv", CAMPI_POSIZIONE))
 COPIE = 20
+MOSTRATE = 50  # variazioni elencate una per una
 
 
 def chiedi_console(domanda, opzioni):
@@ -89,6 +90,24 @@ def leggi_modifiche(excel, base_l, base_p, impronta):
     return libri, eliminati, posizioni, {p["sigla"] for p in base_p} - set(sigle)
 
 
+def variazioni(prima, dopo):
+    """Che cosa cambia fra due versioni dei dati, una riga per libro o voce di legenda."""
+    def confronta(vecchi, nuovi, chiave, campi, nome, dettagli):
+        v, n = {r[chiave]: r for r in vecchi}, {r[chiave]: r for r in nuovi}
+        for k, r in n.items():
+            if k not in v:
+                yield f"  + {nome(r)}{dettagli(r)}"
+            elif cambi := [f"{c} {v[k][c] or '(vuoto)'} → {r[c] or '(vuoto)'}" for c in campi if v[k][c] != r[c]]:
+                yield f"  * {nome(v[k])}: {', '.join(cambi)}"
+        yield from (f"  - {nome(r)}" for k, r in v.items() if k not in n)
+
+    righe = [*confronta(prima[0], dopo[0], "id", MODIFICABILI, lambda r: f"«{r['titolo'] or r['isbn'] or r['id']}»",
+                        lambda r: (f" di {r['autore']}" if r["autore"] else "") + f", in {r['posizione']}"),
+             *confronta(prima[1], dopo[1], "sigla", ["descrizione", "tipo"], lambda r: f"legenda {r['sigla']}",
+                        lambda r: f": {r['descrizione']}")]
+    return righe[:MOSTRATE] + ([f"  ... e altre {len(righe) - MOSTRATE}"] if len(righe) > MOSTRATE else [])
+
+
 class Sincronizzatore:
     def __init__(self, dati=DATI, excel=None, chiedi=chiedi_console, scrivi=print,
                  leggi_token=installa.leggi_token):
@@ -145,20 +164,32 @@ class Sincronizzatore:
         self.controlla_chiuso()
         self.stato.mkdir(exist_ok=True)
         for _ in range(3):
+            self.scrivi("Scarico i dati da GitHub...")
             self.scarica()
             attuali = self.carica(self.dati)
             nuovi, messaggio = attuali, None
             if self.excel.exists():
+                if (self.stato / "base").exists():
+                    self.elenca("Novità da GitHub (telefoni o altri computer):",
+                                variazioni(self.carica(self.stato / "base"), attuali), "Nessuna novità da GitHub.")
+                self.scrivi(f"Leggo {self.excel.name}...")
                 nuovi, messaggio = self.applica(attuali)
+                self.elenca(f"Modifiche fatte in {messaggio}", variazioni(attuali, nuovi),
+                            "Nessuna modifica in Excel da inviare.")
             provvisorio = self.stato / "nuovo.xlsx"
             foglio.scrivi(provvisorio, *nuovi)
-            if messaggio and not self.invia(nuovi, messaggio):
-                continue
+            if messaggio:
+                self.scrivi("Invio le modifiche a GitHub...")
+                if not self.invia(nuovi, messaggio):
+                    continue
+            self.scrivi(f"Aggiorno {self.excel.name}...")
             self.sostituisci(provvisorio, nuovi)
-            self.scrivi(messaggio or "Nessuna modifica in Excel da inviare.")
-            self.scrivi(f"Libri in catalogo: {len(nuovi[0])}")
+            self.scrivi(f"Fatto. Libri in catalogo: {len(nuovi[0])}")
             return
         raise Errore("I dati continuano a cambiare: riprova tra poco.")
+
+    def elenca(self, titolo, righe, altrimenti):
+        self.scrivi("\n".join([titolo, *righe]) if righe else altrimenti)
 
     def applica(self, attuali):
         base_dir = self.stato / "base"
@@ -266,12 +297,14 @@ def aggiorna_programma():
     """Prende le correzioni pubblicate. Vero se è cambiato qualcosa; senza rete si va avanti con quello che c'è."""
     if PROGRAMMA.name != "programma" or "--aggiornato" in sys.argv:
         return False  # copia di lavoro, oppure già fatto
+    print("Cerco aggiornamenti del programma...")
     prima = installa.git(PROGRAMMA, "rev-parse", "HEAD").stdout
     if installa.git(PROGRAMMA, "pull", "-q", "--ff-only").returncode:
         return False
     if installa.git(PROGRAMMA, "rev-parse", "HEAD").stdout == prima:
         return False
     installa.librerie(PROGRAMMA)
+    print("Programma aggiornato.")
     return True
 
 
@@ -285,6 +318,8 @@ def main():
         print(f"\nATTENZIONE: {e}")
         return 1
     if "--non-aprire" not in sys.argv:
+        # Qui e non nel file di avvio: quello già installato sui computer non si aggiorna.
+        installa.chiedi(f"\nPremi Invio per aprire {s.excel.name}")
         apri(s.excel)
     return 0
 
