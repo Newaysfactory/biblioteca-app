@@ -262,6 +262,6 @@ if __name__ == "__main__":
     errore = main()
     if errore:
         print(f"\nATTENZIONE: {errore}")
-    if sys.stdin.isatty() and WINDOWS:
-        input("Premi Invio per chiudere.")
+    if WINDOWS:
+        chiedi("Premi Invio per chiudere")
     sys.exit(1 if errore else 0)
