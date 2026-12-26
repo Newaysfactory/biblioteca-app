@@ -30,7 +30,7 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import arca.core.*
 
 @Composable
-fun SchermataScansione(m: Modello) {
+fun SchermataScansione(m: Modello, g: Guscio) {
     val contesto = LocalContext.current
     var permesso by remember {
         mutableStateOf(ContextCompat.checkSelfPermission(contesto, Manifest.permission.CAMERA) ==
@@ -41,6 +41,7 @@ fun SchermataScansione(m: Modello) {
     LaunchedEffect(Unit) { if (!permesso) chiedi.launch(Manifest.permission.CAMERA) }
 
     Column(Modifier.fillMaxSize()) {
+        InBiblioteca(g)
         Text("Inquadra i codici a barre, un libro dopo l'altro", Modifier.padding(16.dp, 12.dp),
             style = MaterialTheme.typography.titleMedium)
         Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {

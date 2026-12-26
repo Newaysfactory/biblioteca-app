@@ -1,0 +1,31 @@
+name: Sincronizzazione
+on:
+  push:
+    branches: [main]
+    paths: ["pc/**", "core/src/main/kotlin/arca/core/Raccolte.kt", ".github/workflows/pc.yml"]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.11"
+      - run: pip install -q pytest -r pc/requirements.txt
+      - run: python -m pytest -q pc
+  mac:
+    runs-on: macos-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v5
+      - name: LibreOffice
+        run: |
+          brew install --cask libreoffice
+          # Altrimenti alla prima apertura macOS chiede conferma e nessuno risponde.
+          sudo xattr -dr com.apple.quarantine /Applications/LibreOffice.app
+      - name: Installazione e sincronizzazione
+        run: bash pc/prova_mac.sh

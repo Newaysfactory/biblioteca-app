@@ -120,6 +120,7 @@ class CoreTest {
         var perdiRisposta = false
         var corpoGuasto = "{}"
         var solaLettura = false
+        val mancanti = mutableSetOf<String>()
         var scadenza: String? = null
         val server: HttpServer = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0).apply {
             createContext("/") { x ->
@@ -128,6 +129,8 @@ class CoreTest {
                 val (stato, corpo) = when {
                     codice != 0 -> codice to corpoGuasto
                     solaLettura && x.requestMethod == "PUT" -> 403 to """{"message":"Resource not accessible by personal access token"}"""
+                    x.requestURI.path == "/repos/a/b" -> 200 to """{"private":true}"""
+                    x.requestMethod == "GET" && x.requestURI.path.substringAfterLast('/') in mancanti -> 404 to "{}"
                     x.requestMethod == "GET" -> 200 to JSONObject().put("encoding", "base64").put("sha", "$attuale")
                         .put("content", Base64.getMimeEncoder().encodeToString(
                             (if (pos) posizioni else libri).toByteArray())).toString()
@@ -136,7 +139,9 @@ class CoreTest {
                         val j = JSONObject(x.requestBody.readBytes().toString(Charsets.UTF_8))
                         val testo = String(Base64.getDecoder().decode(j.getString("content")))
                         messaggi += j.getString("message")
-                        if (j.getString("sha") != "${if (pos) versionePosizioni else versione}") 409 to "{}"
+                        val nuovo = mancanti.remove(x.requestURI.path.substringAfterLast('/'))
+                        if (nuovo == j.has("sha")) 422 to "{}"
+                        else if (!nuovo && j.getString("sha") != "${if (pos) versionePosizioni else versione}") 409 to "{}"
                         else if (pos) {
                             posizioni = testo
                             versionePosizioni++
@@ -219,9 +224,58 @@ class CoreTest {
         g.archivio.prova()
         g.solaLettura = true
         assertTrue("scrivere" in assertFailsWith<ErroreAccesso> { g.archivio.prova() }.message!!)
-        assertFailsWith<ErroreAccesso> { Archivio("ab\ncd").prova() } // rifiutata prima di chiamare GitHub
+        assertFailsWith<ErroreAccesso> { Archivio("ab\ncd", "a/b").prova() } // rifiutata prima di chiamare GitHub
         assertEquals(1 to LEGENDA, g.versionePosizioni to g.posizioni)
         assertEquals(0, g.scritture)
+    }
+
+    @Test fun `catalogo nuovo in un repository vuoto`() = FintoGitHub(python).use { g ->
+        g.mancanti += listOf("libri.csv", "posizioni.csv")
+        assertEquals(false, g.archivio.prova().pronto)
+        assertFailsWith<ErroreAccesso> { Biblioteca(cartella()) { g.archivio }.sincronizza() }
+        g.archivio.crea()
+        assertEquals(LEGENDA_INIZIALE, g.posizioni)
+        assertEquals(true, g.archivio.prova().pronto)
+        val b = Biblioteca(cartella()) { g.archivio }
+        b.registra(listOf(Operazione.Aggiungi(nuovo)))
+        b.sincronizza()
+        assertEquals(listOf(nuovo), Csv.libri(g.libri))
+        g.archivio.crea() // ripetuta: non tocca ciò che c'è
+        assertEquals(listOf(nuovo), Csv.libri(g.libri))
+        // Creazione interrotta a metà: si completa senza perdere il resto.
+        g.mancanti += "posizioni.csv"
+        assertEquals(false, g.archivio.prova().pronto)
+        g.archivio.crea()
+        assertEquals(listOf(nuovo), Csv.libri(g.libri))
+    }
+
+    @Test fun `indirizzo del repository`() {
+        for (t in listOf("rossi/libri", " https://github.com/rossi/libri ", "github.com/rossi/libri.git", "https://github.com/rossi/libri/"))
+            assertEquals("rossi/libri", normalizzaRepo(t))
+        assertEquals("Rossi-1/i.miei_libri", normalizzaRepo("Rossi-1/i.miei_libri"))
+        for (t in listOf("", "libri", "rossi/", "rossi/..", "a/b/c", "https://esempio.it/rossi/libri", "rossi/li bri"))
+            assertNull(normalizzaRepo(t), t)
+    }
+
+    @Test fun `più biblioteche sullo stesso telefono`() {
+        val f = java.io.File(cartella(), "biblioteche.json")
+        val casa = Raccolta("", "Casa", "a/b")
+        assertNull(Raccolte(f) { null }.attiva)
+        assertEquals(casa, Raccolte(f) { casa }.attiva)
+        val r = Raccolte(f) { error("già convertito") }
+        val nonni = Raccolta("x", "Nonni", "nonni/libri")
+        r.aggiungi(nonni)
+        assertEquals(nonni, Raccolte(f) { null }.attiva)
+        assertTrue("Nonni" in r.problema("Altro", "Nonni/Libri")!!)
+        assertTrue(r.problema("casa", "c/d") != null && r.problema(" ") != null)
+        assertNull(r.problema("Nonni", tranne = "x"))
+        r.scegli("")
+        r.rinomina("", "Noi")
+        assertEquals("Noi", Raccolte(f) { null }.attiva?.nome)
+        r.togli("")
+        assertEquals(listOf(nonni) to nonni, Raccolte(f) { null }.let { it.elenco to it.attiva })
+        r.togli("x")
+        assertNull(Raccolte(f) { casa }.attiva) // tolta l'ultima, quella di prima non ricompare
     }
 
     @Test fun `scadenza della chiave`() = FintoGitHub(python).use { g ->

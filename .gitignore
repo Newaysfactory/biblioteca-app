@@ -6,3 +6,6 @@ local.properties
 *.keystore
 *.apk
 .idea/
+.venv/
+__pycache__/
+.pytest_cache/

@@ -9,8 +9,11 @@ import org.json.JSONObject
 
 class FileRemoto(val testo: String, val sha: String)
 
-/** I file del repository privato dei dati, tramite l'API di GitHub. */
-class Archivio(private val token: String, private val repo: String = "Newaysfactory/biblioteca-dati",
+/** [pronto]: il repository contiene già un catalogo. */
+class Contenuto(val pronto: Boolean, val pubblico: Boolean)
+
+/** I file di un repository di dati, tramite l'API di GitHub. */
+class Archivio(private val token: String, private val repo: String,
                private val api: String = "https://api.github.com") {
     private val intestazioni = mapOf("Authorization" to "Bearer $token",
         "Accept" to "application/vnd.github+json", "X-GitHub-Api-Version" to "2022-11-28")
@@ -20,16 +23,32 @@ class Archivio(private val token: String, private val repo: String = "Newaysfact
         private set
 
     /** Controlla che la chiave possa leggere e scrivere, senza cambiare nulla. */
-    fun prova() {
+    fun prova(): Contenuto {
         if (token.any { it !in '!'..'~' }) throw ErroreAccesso("La chiave contiene spazi o caratteri non validi: copiala di nuovo")
         // Una scrittura che GitHub deve rifiutare, perché parte da una versione che non esiste:
         // senza il permesso risponde 403, con il permesso 409.
-        val attuale = leggi("posizioni.csv")
+        val pubblico = comprensibile {
+            val r = Rete.chiama("$api/repos/$repo", intestazioni = intestazioni)
+            controlla(r)
+            !JSONObject(r.corpo).getBoolean("private")
+        }
+        val attuale = leggiSeEsiste("posizioni.csv")
+        if (attuale == null || leggiSeEsiste("libri.csv") == null) return Contenuto(false, pubblico)
         scrivi("posizioni.csv", attuale.testo, "0".repeat(40), "Prova della chiave")
+        return Contenuto(true, pubblico)
     }
 
-    fun leggi(nome: String): FileRemoto = comprensibile {
+    /** Mette i file di un catalogo vuoto. Quelli che ci sono già restano come sono. */
+    fun crea() {
+        for ((nome, testo) in listOf("posizioni.csv" to LEGENDA_INIZIALE, "libri.csv" to Csv.libri(emptyList<Libro>())))
+            if (leggiSeEsiste(nome) == null) scrivi(nome, testo, null, "Catalogo nuovo")
+    }
+
+    fun leggi(nome: String): FileRemoto = leggiSeEsiste(nome) ?: throw ErroreAccesso("La chiave non vede i dati in $repo")
+
+    private fun leggiSeEsiste(nome: String): FileRemoto? = comprensibile {
         val r = Rete.chiama("$api/repos/$repo/contents/$nome", intestazioni = intestazioni)
+        if (r.codice == 404) return@comprensibile null
         controlla(r)
         scadenza = r.intestazione("github-authentication-token-expiration")?.let {
             try { LocalDate.parse(it.take(10)) } catch (_: DateTimeParseException) { null }
@@ -41,8 +60,8 @@ class Archivio(private val token: String, private val repo: String = "Newaysfact
     }
 
     /** Restituisce il nuovo sha, oppure null se nel frattempo il file è cambiato. */
-    fun scrivi(nome: String, testo: String, sha: String, messaggio: String): String? = comprensibile {
-        val corpo = JSONObject().put("message", messaggio).put("sha", sha)
+    fun scrivi(nome: String, testo: String, sha: String?, messaggio: String): String? = comprensibile {
+        val corpo = JSONObject().put("message", messaggio).put("sha", sha) // con null la chiave non viene scritta
             .put("content", Base64.getEncoder().encodeToString(testo.toByteArray()))
         val r = Rete.chiama("$api/repos/$repo/contents/$nome", "PUT", intestazioni, corpo.toString())
         if (r.codice == 409) return@comprensibile null

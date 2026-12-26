@@ -59,6 +59,9 @@ class AppTest {
         schermo.onNodeWithText(testo).performSemanticsAction(SemanticsActions.OnClick)
     }
 
+    /** Quella delle versioni con una biblioteca sola, convertita al primo avvio. */
+    private fun biblioteca() = Servizi.di(contesto).spazio("")!!.biblioteca
+
     private fun tieniPremuto(testo: String) =
         schermo.onNodeWithText(testo).performSemanticsAction(SemanticsActions.OnLongClick)
 
@@ -113,7 +116,7 @@ class AppTest {
                 schermo.onNodeWithText("Cerca titolo", substring = true).performTextInput("gattopardo")
                 aspetta("1 trovati su 1503")
             }
-            val libri = Servizi.di(contesto).biblioteca.libri
+            val libri = biblioteca().libri
             val indice = measureTimeMillis { arca.core.Indice(libri) }
             InstrumentationRegistry.getArguments().getString("additionalTestOutputDir")?.let {
                 File(it, "tempi.txt").writeText("ritorno $ritorno ms, ricerca $ricerca ms, indice $indice ms")
@@ -141,7 +144,7 @@ class AppTest {
             fotografa("3_niente_da_fare")
             // Lista lunga: tornando da un libro si resta dov'era, con il libro evidenziato.
             attivita.onActivity { a ->
-                val m = ViewModelProvider(a)[Modello::class.java]
+                val m = a.modello()
                 val finti = (1..15).map { conControllo("97888999${1000 + it}") }
                 m.scansionati(finti)
                 finti.forEachIndexed { i, isbn -> m.modifica(isbn) { it.copy(titolo = "Libro di prova ${i + 1}") } }
@@ -226,7 +229,7 @@ class AppTest {
                 schermo.onAllNodesWithText("Almanacco del nonno").fetchSemanticsNodes().any { it.boundsInRoot.height > 0 }
             }
             fotografa("6_salvati")
-            fun libro(titolo: String) = Servizi.di(contesto).biblioteca.libri.firstOrNull { it.titolo == titolo }
+            fun libro(titolo: String) = biblioteca().libri.firstOrNull { it.titolo == titolo }
             assertEquals("SO", libro("1984")?.posizione)
             assertEquals("9788817106108" to "SO", libro("Oceano mare")?.let { it.isbn to it.posizione })
             assertEquals("S2", libro("Almanacco del nonno")?.posizione)
@@ -258,7 +261,7 @@ class AppTest {
             scegli("M – Studio")
             scegli("Sposta in M")
             aspetta("Spostati 1499 libri in M")
-            fun quanti(dove: String) = Servizi.di(contesto).biblioteca.libri.count { it.posizione == dove }
+            fun quanti(dove: String) = biblioteca().libri.count { it.posizione == dove }
             assertEquals(1499, quanti("M"))
             schermo.onNodeWithText("X").performClick()
             aspetta("1503 libri")
@@ -274,7 +277,7 @@ class AppTest {
             fotografa("10_elimina")
             schermo.onNode(hasText("Elimina") and hasAnyAncestor(isDialog())).performSemanticsAction(SemanticsActions.OnClick)
             aspetta("Eliminati 2 libri")
-            assertEquals(1501, Servizi.di(contesto).biblioteca.libri.size)
+            assertEquals(1501, biblioteca().libri.size)
             schermo.onNodeWithText("Annulla").performSemanticsAction(SemanticsActions.OnClick)
             aspetta("2 trovati su 1503")
             schermo.onNodeWithText("Solo NC ▾").performClick()
@@ -298,6 +301,61 @@ class AppTest {
             aspetta("1 trovati su 1503")
             assertEquals("Romanzo", libro("Il gattopardo")?.categoria)
 
+            // Una seconda biblioteca: dati separati, si passa dall'una all'altra e ognuna si ritrova com'era.
+            schermo.onNodeWithContentDescription("Impostazioni").performSemanticsAction(SemanticsActions.OnClick)
+            aspetta("Newaysfactory/biblioteca-dati")
+            schermo.onNodeWithText("Aggiungi biblioteca").performScrollTo().performSemanticsAction(SemanticsActions.OnClick)
+            schermo.onNode(hasSetTextAction() and hasText("Repository", substring = true)).performTextInput("senza barra")
+            schermo.onNode(hasSetTextAction() and hasText("Chiave di accesso")).performTextInput("chiave-finta")
+            schermo.onNodeWithText("Salva").performSemanticsAction(SemanticsActions.OnClick)
+            aspetta("proprietario/nome, oppure")
+            fotografa("15_nuova_biblioteca")
+            schermo.onNodeWithText("Annulla").performSemanticsAction(SemanticsActions.OnClick)
+            // La chiave finta non può essere accettata da GitHub: la biblioteca si aggiunge senza passare dalla schermata.
+            Servizi.di(contesto).aggiungi("Nonni", "prova/inesistente", "chiave-finta")
+            val nonni = Servizi.di(contesto).raccolte.attiva!!.id
+            attivita.onActivity { ViewModelProvider(it)[Guscio::class.java].scegli("") }
+            schermo.onNodeWithText("Torna all'elenco").performSemanticsAction(SemanticsActions.OnClick)
+            aspetta("1 trovati su 1503")
+            schermo.onNodeWithText("Casa ▾").performClick()
+            scegli("Nonni")
+            aspetta("0 libri")
+            fotografa("16_altra_biblioteca")
+            Servizi.di(contesto).spazio(nonni)!!.let { s ->
+                assertEquals(0, s.biblioteca.libri.size)
+                assertEquals("chiave-finta", s.chiave.leggi())
+            }
+            schermo.onNodeWithText("Scansiona libri").performClick()
+            aspetta("Biblioteca: Nonni")
+            schermo.onNodeWithText("Scrivi a mano").performClick()
+            schermo.onNodeWithText("Il libro non ha l'ISBN").performClick()
+            schermo.onNode(hasSetTextAction() and hasText("Titolo")).performTextInput("Ricette della nonna")
+            schermo.onNodeWithText("Torna alla lista").performClick()
+            schermo.onNodeWithText("Salva 1 libro").performClick()
+            aspetta("Ricette della nonna")
+            aspetta("1 libro")
+            assertEquals(1503, biblioteca().libri.size)
+            schermo.onNodeWithText("Nonni ▾").performClick()
+            fotografa("16_cambio")
+            scegli("Casa")
+            aspetta("1 trovati su 1503") // la ricerca è rimasta
+            aspetta("Continua: 3 libri da salvare")
+            schermo.onNodeWithText("Casa ▾").performClick()
+            scegli("Nonni")
+            aspetta("Ricette della nonna")
+            schermo.onNodeWithContentDescription("Impostazioni").performSemanticsAction(SemanticsActions.OnClick)
+            aspetta("prova/inesistente")
+            fotografa("16_biblioteche")
+            schermo.onNodeWithText("Togli «Nonni»", substring = true).performScrollTo().performSemanticsAction(SemanticsActions.OnClick)
+            aspetta("1 modifica non ancora inviata")
+            scegli("Togli")
+            aspetta("1 trovati su 1503")
+            schermo.onNodeWithText("Casa ▾").assertDoesNotExist() // con una sola il menu sparisce
+            assertEquals(null, Servizi.di(contesto).spazio(nonni))
+            assertEquals(false, File(contesto.filesDir, "biblioteche/$nonni").exists())
+            assertEquals(null, Chiave(contesto, nonni).leggi())
+            assertEquals(1503, biblioteca().libri.size)
+
             // Impostazioni: nuova posizione e carattere grande, che deve valere anche nelle finestre.
             schermo.onNodeWithContentDescription("Impostazioni").performSemanticsAction(SemanticsActions.OnClick)
             aspetta("Dimensione di testo")
@@ -312,7 +370,7 @@ class AppTest {
             schermo.onNode(hasSetTextAction() and hasText("Dov'è")).performTextInput("Scatola di prova")
             scegli("Crea")
             aspetta("Scatola di prova")
-            assertTrue(Servizi.di(contesto).biblioteca.posizioni.any { it.sigla == "BOX99" })
+            assertTrue(biblioteca().posizioni.any { it.sigla == "BOX99" })
             fun altezza() = schermo.onNodeWithText("Torna all'elenco").fetchSemanticsNode().size.height
             val normale = altezza()
             schermo.onNodeWithText("Grande").performScrollTo().performSemanticsAction(SemanticsActions.OnClick)

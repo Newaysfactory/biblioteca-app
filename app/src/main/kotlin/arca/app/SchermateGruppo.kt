@@ -37,7 +37,7 @@ fun giaAPosto(m: Modello): Set<String> {
 /** Tutti i libri scansionati, una riga ciascuno, da salvare insieme. Tenendo premuto se ne scelgono alcuni. */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-fun SchermataGruppo(m: Modello) {
+fun SchermataGruppo(m: Modello, g: Guscio) {
     val esiti = esiti(m)
     var spuntati by remember { mutableStateOf(emptySet<String>()) }
     val scelti = spuntati.filter { id -> m.bozze.any { it.id == id } }.toSet()
@@ -47,6 +47,7 @@ fun SchermataGruppo(m: Modello) {
     val pronte = m.bozze.filter { esiti[it.id] is Esito.Pronto && it.id !in aPosto }
     val daVedere = daSalvare - pronte.size
     Column(Modifier.fillMaxSize()) {
+        InBiblioteca(g)
         if (scelti.isEmpty())
             Text(if (daSalvare == 0) "Niente da salvare" else "Da salvare: $daSalvare", Modifier.padding(16.dp, 12.dp),
                 style = MaterialTheme.typography.titleLarge)

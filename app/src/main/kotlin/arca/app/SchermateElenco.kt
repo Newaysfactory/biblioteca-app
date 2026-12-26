@@ -28,7 +28,7 @@ import java.time.format.DateTimeFormatter
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-fun SchermataElenco(m: Modello) {
+fun SchermataElenco(m: Modello, g: Guscio) {
     val ordinati = remember(m.indice, m.ordine, m.posizioni) { m.indice.ordinati(m.ordine, m.posizioni) }
     val luoghi = remember(m.indice, m.posizioni) {
         m.indice.libri.groupingBy { scomponi(it.posizione, m.posizioni)?.luogo }.eachCount()
@@ -46,7 +46,10 @@ fun SchermataElenco(m: Modello) {
     val fuoco = LocalFocusManager.current
 
     Column(Modifier.fillMaxSize()) {
-        if (scelti == null && !tastiera) Avvisi(m)
+        if (scelti == null && !tastiera) {
+            Avvisi(m)
+            CambiaBiblioteca(m, g, Modifier.padding(start = 12.dp, end = 12.dp, top = 8.dp))
+        }
         Row(Modifier.padding(start = 12.dp, top = 8.dp, end = if (scelti == null) 4.dp else 12.dp, bottom = 4.dp),
             verticalAlignment = Alignment.CenterVertically) {
             OutlinedTextField(m.testo, m::cercaTesto, Modifier.weight(1f), singleLine = true,
@@ -68,7 +71,7 @@ fun SchermataElenco(m: Modello) {
         Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
             Text(when {
                 scelti != null -> if (scelti.size == 1) "1 scelto" else "${scelti.size} scelti"
-                m.testo.isBlank() && m.filtro == null -> "${m.libri.size} libri"
+                m.testo.isBlank() && m.filtro == null -> if (m.libri.size == 1) "1 libro" else "${m.libri.size} libri"
                 else -> "${trovati.size} trovati su ${m.libri.size}"
             }, Modifier.weight(1f), style = MaterialTheme.typography.labelLarge)
             if (scelti == null) {

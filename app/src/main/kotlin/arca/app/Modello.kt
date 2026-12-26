@@ -31,12 +31,14 @@ enum class Collegamento { OK, SENZA_RETE, NON_RISPONDE, CHIAVE, ERRORE;
 /** L'ultima azione, finché si può annullare. [bozze] sono i libri da rimettere nel gruppo. */
 class Annullabile(val testo: String, val contrarie: List<Operazione>, val bozze: List<Bozza> = emptyList())
 
-class Modello(app: Application) : AndroidViewModel(app) {
+/** Tutto ciò che si vede di una biblioteca. */
+class Modello(app: Application, private val spazio: Spazio) : AndroidViewModel(app) {
     private val servizi = Servizi.di(app)
-    private val biblioteca = servizi.biblioteca
+    private val biblioteca = spazio.biblioteca
+    val repo get() = spazio.repo
     private val memoria = app.getSharedPreferences("preferenze", Application.MODE_PRIVATE)
 
-    var schermata by mutableStateOf(if (servizi.chiave.leggi() == null) Schermata.CHIAVE else Schermata.ELENCO)
+    var schermata by mutableStateOf(if (spazio.chiave.leggi() == null) Schermata.CHIAVE else Schermata.ELENCO)
     var libri by mutableStateOf(biblioteca.libri)
         private set
     /** L'indice corrisponde a [libri]: solo allora si può dire quali libri ci sono già. */
@@ -65,7 +67,7 @@ class Modello(app: Application) : AndroidViewModel(app) {
     var problema by mutableStateOf<String?>(null)
     var bozze by mutableStateOf(leggiBozze())
         private set
-    var posizione by mutableStateOf(memoria.getString("posizione", SENZA_POSTO)!!)
+    var posizione by mutableStateOf(memoria.getString(spazio.vocePosizione, SENZA_POSTO)!!)
         private set
     var nuovaVersione by mutableStateOf<NuovaVersione?>(null)
         private set
@@ -77,7 +79,7 @@ class Modello(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch {
             // L'invio in secondo piano finisce senza passare da qui: senza ascoltarlo le modifiche
             // risulterebbero ancora da inviare. Il primo valore è l'esito di una volta precedente.
-            servizi.invio().drop(1).collect { stato ->
+            spazio.invio().drop(1).collect { stato ->
                 aggiorna()
                 if (stato == WorkInfo.State.SUCCEEDED) collegamento = Collegamento.OK
                 if (stato == WorkInfo.State.FAILED) sincronizza() // per sapere che cosa non va
@@ -86,7 +88,7 @@ class Modello(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch {
             var versioneCercata = false
             while (true) { // quando torna la rete l'app si rimette in pari da sola
-                if (servizi.reteDisponibile()) {
+                if (inUso && servizi.reteDisponibile()) {
                     if (!versioneCercata) try {
                         nuovaVersione = withContext(Dispatchers.IO) { Aggiornamenti.cerca() }
                         versioneCercata = true
@@ -99,6 +101,18 @@ class Modello(app: Application) : AndroidViewModel(app) {
                 delay(15_000)
             }
         }
+    }
+
+    /** Quelle non in uso restano ferme; le loro modifiche partono comunque in secondo piano. */
+    private var inUso = true
+
+    fun entra() {
+        if (!inUso && schermata != Schermata.CHIAVE) sincronizza()
+        inUso = true
+    }
+
+    fun esci() {
+        inUso = false
     }
 
     fun sincronizza() {
@@ -114,7 +128,7 @@ class Modello(app: Application) : AndroidViewModel(app) {
                 problema = e.message
                 Collegamento.CHIAVE
             } catch (e: IOException) {
-                if (biblioteca.inAttesa > 0) servizi.inviaAppenaPossibile()
+                if (biblioteca.inAttesa > 0) spazio.inviaAppenaPossibile()
                 attesaDati.guasto()
                 if (servizi.reteDisponibile()) Collegamento.NON_RISPONDE else Collegamento.SENZA_RETE
             } catch (e: Exception) {
@@ -130,7 +144,7 @@ class Modello(app: Application) : AndroidViewModel(app) {
         if (ops.isEmpty()) return
         biblioteca.registra(ops)
         aggiorna()
-        servizi.inviaAppenaPossibile()
+        spazio.inviaAppenaPossibile()
     }
 
     private fun aggiorna() {
@@ -238,14 +252,14 @@ class Modello(app: Application) : AndroidViewModel(app) {
         provoChiave = true
         viewModelScope.launch {
             problema = try {
-                withContext(Dispatchers.IO) { Archivio(testo.trim()).prova() }
-                servizi.chiave.salva(testo.trim())
-                schermata = Schermata.ELENCO
-                sincronizza()
-                null
+                if (withContext(Dispatchers.IO) { Archivio(testo.trim(), repo).prova() }.pronto) {
+                    spazio.chiave.salva(testo.trim())
+                    schermata = Schermata.ELENCO
+                    sincronizza()
+                    null
+                } else "Nel repository $repo non ci sono più i dati della biblioteca"
             } catch (e: IOException) {
-                if (servizi.reteDisponibile()) "GitHub non risponde: la chiave non è stata provata né salvata. Riprova più tardi."
-                else "Serve la rete per provare la chiave"
+                servizi.perche(e)
             } catch (e: Exception) {
                 e.message
             }
@@ -286,7 +300,7 @@ class Modello(app: Application) : AndroidViewModel(app) {
 
     fun scegliPosizione(p: String) {
         posizione = p
-        memoria.edit().putString("posizione", p).apply()
+        memoria.edit().putString(spazio.vocePosizione, p).apply()
     }
 
     fun creaPosizione(sigla: String, descrizione: String) =
@@ -414,12 +428,12 @@ class Modello(app: Application) : AndroidViewModel(app) {
         bozze = nuove
         scrittura.launch {
             if (bozze !== nuove) return@launch // c'è già una versione più recente in arrivo
-            servizi.fileBozze.scrivi(JSONArray(nuove.map { it.json() }).toString())
+            spazio.fileBozze.scrivi(JSONArray(nuove.map { it.json() }).toString())
         }
     }
 
     private fun leggiBozze(): List<Bozza> {
-        val a = JSONArray(servizi.fileBozze.leggi() ?: return emptyList())
+        val a = JSONArray(spazio.fileBozze.leggi() ?: return emptyList())
         return (0 until a.length()).map { Bozza.da(a.getJSONObject(it)) }
     }
 

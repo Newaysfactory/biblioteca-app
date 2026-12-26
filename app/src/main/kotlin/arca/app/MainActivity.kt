@@ -9,7 +9,6 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.viewModels
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -17,14 +16,20 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.input.KeyboardType
-import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.ViewModelProvider
+import androidx.lifecycle.viewmodel.initializer
+import androidx.lifecycle.viewmodel.viewModelFactory
 import arca.core.*
 import kotlin.math.roundToInt
 
 class MainActivity : ComponentActivity() {
-    private val modello by viewModels<Modello>()
+    private val guscio by viewModels<Guscio>()
+
+    /** Il modello della biblioteca in uso. Ognuna ha il suo e lo conserva: tornandoci si ritrova com'era. */
+    fun modello(id: String = guscio.attiva!!.id): Modello = ViewModelProvider(this, viewModelFactory {
+        initializer { Modello(application, Servizi.di(application).spazio(id)!!) }
+    })["biblioteca $id", Modello::class.java]
 
     /** Carattere grande: s'ingrandisce tutta l'app, finestre comprese, oltre alla misura scelta nel telefono. */
     override fun attachBaseContext(base: Context) {
@@ -41,14 +46,22 @@ class MainActivity : ComponentActivity() {
         setContent {
             MaterialTheme(lightColorScheme(primary = Color(0xFF5D4037), secondaryContainer = Color(0xFFEFE3DC),
                 primaryContainer = Color(0xFFFFE0B2))) {
-                Surface(Modifier.fillMaxSize()) { App(modello) }
+                Surface(Modifier.fillMaxSize()) {
+                    val id = guscio.attiva?.id
+                    if (id == null || guscio.aggiungo) SchermataNuovaBiblioteca(guscio)
+                    else key(id) { App(remember { modello(id) }, guscio) }
+                }
             }
         }
     }
 }
 
 @Composable
-fun App(m: Modello) {
+fun App(m: Modello, g: Guscio) {
+    DisposableEffect(m) {
+        m.entra()
+        onDispose(m::esci)
+    }
     BackHandler(m.schermata != Schermata.ELENCO && m.schermata != Schermata.CHIAVE) {
         m.schermata = when (m.schermata) {
             Schermata.LIBRO -> Schermata.GRUPPO
@@ -59,28 +72,27 @@ fun App(m: Modello) {
     LaunchedEffect(m.schermata) { tastiera?.hide() }
     Box(Modifier.fillMaxSize().safeDrawingPadding()) {
         when (m.schermata) {
-            Schermata.CHIAVE -> SchermataChiave(m)
-            Schermata.ELENCO -> SchermataElenco(m)
-            Schermata.SCANSIONE -> SchermataScansione(m)
-            Schermata.GRUPPO -> SchermataGruppo(m)
+            Schermata.CHIAVE -> SchermataChiave(m, g)
+            Schermata.ELENCO -> SchermataElenco(m, g)
+            Schermata.SCANSIONE -> SchermataScansione(m, g)
+            Schermata.GRUPPO -> SchermataGruppo(m, g)
             Schermata.LIBRO -> SchermataLibro(m)
             Schermata.MODIFICA -> SchermataModifica(m)
-            Schermata.IMPOSTAZIONI -> SchermataImpostazioni(m)
+            Schermata.IMPOSTAZIONI -> SchermataImpostazioni(m, g)
         }
         if (m.finestraAggiornamento) FinestraAggiornamento(m)
     }
 }
 
 @Composable
-fun SchermataChiave(m: Modello) {
+fun SchermataChiave(m: Modello, g: Guscio) {
     var testo by remember { mutableStateOf("") }
     Column(Modifier.padding(24.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+        CambiaBiblioteca(m, g)
         Text("Biblioteca", style = MaterialTheme.typography.headlineMedium)
         Text("Incolla la chiave di accesso GitHub di questo telefono. Deve valere solo per il repository " +
-            "biblioteca-dati, con permesso Contents: Read and write.")
-        OutlinedTextField(testo, { testo = it }, Modifier.fillMaxWidth(), label = { Text("Chiave di accesso") },
-            singleLine = true, visualTransformation = PasswordVisualTransformation(),
-            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password))
+            "${m.repo}, con permesso Contents: Read and write.")
+        CampoChiave(testo) { testo = it }
         m.problema?.let { Text(it, color = MaterialTheme.colorScheme.error) }
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             Button({ m.salvaChiave(testo) }, enabled = testo.isNotBlank() && !m.provoChiave) {
@@ -120,7 +132,7 @@ fun Avviso(testo: String, bottone: String, azione: () -> Unit) {
     }
 }
 
-/** "M/3" -> "Studio Michele, seconda fila, terzo ripiano dall'alto vs basso" */
+/** "M/3" -> "Studio, seconda fila, terzo ripiano dall'alto vs basso" */
 fun descrivi(codice: String, posizioni: List<Posizione>): String {
     val p = scomponi(codice, posizioni) ?: return "sconosciuta"
     fun descrizione(tipo: String, sigla: String) = posizioni.firstOrNull { it.tipo == tipo && it.sigla == sigla }?.descrizione

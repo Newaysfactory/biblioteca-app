@@ -25,7 +25,7 @@ object Aspetto {
 }
 
 @Composable
-fun SchermataImpostazioni(m: Modello) {
+fun SchermataImpostazioni(m: Modello, g: Guscio) {
     val contesto = LocalContext.current
     val attivita = LocalActivity.current
     val grande = Aspetto.grande(contesto)
@@ -50,7 +50,10 @@ fun SchermataImpostazioni(m: Modello) {
                 }
             }
 
-            Sezione("Catalogo")
+            Sezione("Biblioteche")
+            ElencoBiblioteche(m, g)
+
+            Sezione(if (g.piuDiUna) "Catalogo di «${g.attiva?.nome}»" else "Catalogo")
             Text(statoDati(m))
             TextButton(m::sincronizza, enabled = !m.sincronizzo) { Text("Sincronizza ora") }
             m.scadenzaChiave?.let { Text("La chiave di accesso scade il ${giorno(it)}") }
