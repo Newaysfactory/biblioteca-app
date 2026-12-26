@@ -79,25 +79,35 @@ fun InBiblioteca(g: Guscio) {
         style = MaterialTheme.typography.bodySmall)
 }
 
-/** Parte delle impostazioni. */
+/** Parte delle impostazioni: sotto la biblioteca in uso ci sono il suo stato e che cosa si può farne. */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun ElencoBiblioteche(m: Modello, g: Guscio) {
     val attiva = g.attiva ?: return
     var rinomino by remember { mutableStateOf(false) }
     var tolgo by remember { mutableStateOf(false) }
     g.elenco.forEach { r ->
-        Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).selectable(r == attiva, role = Role.RadioButton) { passa(m, g, r.id) },
+        val riga = Modifier.fillMaxWidth().heightIn(min = 48.dp)
+        Row(if (g.piuDiUna) riga.selectable(r == attiva, role = Role.RadioButton) { passa(m, g, r.id) } else riga,
             verticalAlignment = Alignment.CenterVertically) {
-            RadioButton(r == attiva, null, Modifier.padding(end = 12.dp))
+            if (g.piuDiUna) RadioButton(r == attiva, null, Modifier.padding(end = 12.dp))
             Column {
                 Text(r.nome)
                 Text(r.repo, style = MaterialTheme.typography.bodySmall)
             }
         }
+        if (r == attiva) Column(Modifier.padding(start = if (g.piuDiUna) 32.dp else 0.dp, bottom = 8.dp)) {
+            Text(statoDati(m))
+            m.scadenzaChiave?.let { Text("La chiave di accesso scade il ${giorno(it)}") }
+            FlowRow {
+                TextButton(m::sincronizza, enabled = !m.sincronizzo) { Text("Sincronizza ora") }
+                TextButton({ m.schermata = Schermata.CHIAVE }) { Text("Cambia chiave") }
+                TextButton({ rinomino = true }) { Text("Rinomina") }
+                TextButton({ tolgo = true }) { Text("Togli dal telefono") }
+            }
+        }
     }
-    TextButton({ g.apriAggiunta(true) }) { Text("Aggiungi biblioteca") }
-    TextButton({ rinomino = true }) { Text("Rinomina «${attiva.nome}»") }
-    TextButton({ tolgo = true }) { Text("Togli «${attiva.nome}» dal telefono") }
+    OutlinedButton({ g.apriAggiunta(true) }) { Text("Aggiungi biblioteca") }
     if (rinomino) {
         var nome by remember { mutableStateOf(attiva.nome) }
         val problema = g.problemaNome(attiva.id, nome)

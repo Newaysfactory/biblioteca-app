@@ -346,7 +346,7 @@ class AppTest {
             schermo.onNodeWithContentDescription("Impostazioni").performSemanticsAction(SemanticsActions.OnClick)
             aspetta("prova/inesistente")
             fotografa("16_biblioteche")
-            schermo.onNodeWithText("Togli «Nonni»", substring = true).performScrollTo().performSemanticsAction(SemanticsActions.OnClick)
+            schermo.onNodeWithText("Togli dal telefono").performScrollTo().performSemanticsAction(SemanticsActions.OnClick)
             aspetta("1 modifica non ancora inviata")
             scegli("Togli")
             aspetta("1 trovati su 1503")

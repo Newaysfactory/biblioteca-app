@@ -50,14 +50,8 @@ fun SchermataImpostazioni(m: Modello, g: Guscio) {
                 }
             }
 
-            Sezione("Biblioteche")
+            Sezione(if (g.piuDiUna) "Biblioteche" else "Biblioteca")
             ElencoBiblioteche(m, g)
-
-            Sezione(if (g.piuDiUna) "Catalogo di «${g.attiva?.nome}»" else "Catalogo")
-            Text(statoDati(m))
-            TextButton(m::sincronizza, enabled = !m.sincronizzo) { Text("Sincronizza ora") }
-            m.scadenzaChiave?.let { Text("La chiave di accesso scade il ${giorno(it)}") }
-            TextButton({ m.schermata = Schermata.CHIAVE }) { Text("Cambia chiave di accesso") }
 
             Sezione("App")
             Versione()
